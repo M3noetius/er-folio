@@ -1,0 +1,32 @@
+{
+  "name": "folio",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Folio: a read-only eToro portfolio widget for the Even Realities G2 Dashboard",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "server": "node server/main.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json",
+    "sim": "node scripts/sim.mjs",
+    "qr": "node scripts/qr.mjs",
+    "pack": "node scripts/pack.mjs",
+    "icon": "node scripts/make-icon.mjs",
+    "er:pack": "node scripts/er-pack.mjs",
+    "er:host": "node scripts/host-test.mjs"
+  },
+  "dependencies": {
+    "@evenrealities/even_hub_sdk": "0.0.16",
+    "@evenrealities/pretext": "0.1.4"
+  },
+  "devDependencies": {
+    "@evenrealities/evenhub-cli": "0.3.1",
+    "@evenrealities/evenhub-simulator": "0.9.5",
+    "@types/node": "24.19.4",
+    "typescript": "5.9.3",
+    "vite": "6.4.6",
+    "vitest": "5.1.2"
+  }
+}

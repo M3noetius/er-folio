@@ -1,0 +1,5 @@
+{
+  "id": "folio",
+  "pack": "node scripts/er-pack.mjs",
+  "out": "er-pack"
+}

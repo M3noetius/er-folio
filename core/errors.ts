@@ -1,0 +1,29 @@
+// The one short line the widget shows for each failure, and whether it is worth retrying. Lines
+// never contain keys, response bodies or anything the user sent.
+
+export type ErrorKind = 'auth' | 'forbidden' | 'write' | 'unverified' | 'rate' | 'down' | 'network' | 'bad' | 'setup' | 'app' | 'server';
+
+export const ERROR_LINES: Record<ErrorKind, string> = {
+  auth: 'Key rejected: check it in Folio settings',
+  forbidden: 'Key not allowed here: check Real/Demo in Folio',
+  write: 'Key can trade: use a Read-only key',
+  unverified: "Can't confirm the key is read-only",
+  rate: 'eToro busy, retrying',
+  down: 'eToro busy, retrying',
+  network: 'eToro unreachable, retrying',
+  bad: 'Unexpected eToro reply, retrying',
+  setup: 'Add your eToro keys in Folio settings',
+  app: 'Update Folio to reconnect',
+  server: 'Folio server not ready, retrying',
+};
+
+/** Transient: the widget keeps its last good numbers (and their time) and tries again. */
+export const TRANSIENT: ReadonlySet<ErrorKind> = new Set<ErrorKind>(['rate', 'down', 'network', 'bad', 'server']);
+
+export function kindForStatus(status: number): ErrorKind {
+  if (status === 401) return 'auth';
+  if (status === 403) return 'forbidden';
+  if (status === 429) return 'rate';
+  if (status >= 500) return 'down';
+  return 'bad';
+}

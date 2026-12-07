@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Folio</title>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Folio</h1>
+        <p class="sub">Your portfolio on the G2 Dashboard, for eToro accounts.</p>
+        <p class="note strong">Folio shows numbers only. It isn't financial advice and can't trade.</p>
+        <p id="env-note" class="note"></p>
+      </header>
+
+      <section>
+        <div class="row between">
+          <h2>eToro keys</h2>
+          <span id="key-state" class="pill"></span>
+        </div>
+        <label for="pk">Public API Key</label>
+        <div class="field">
+          <input id="pk" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="text" placeholder="Paste to add or replace" />
+          <button id="pk-show" type="button" class="ghost">Show</button>
+        </div>
+        <label for="uk">User Key</label>
+        <div class="field">
+          <input id="uk" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="text" placeholder="Paste to add or replace" />
+          <button id="uk-show" type="button" class="ghost">Show</button>
+        </div>
+        <div class="row">
+          <button id="save" type="button">Save and check</button>
+          <button id="test" type="button" class="secondary">Test connection</button>
+          <button id="clear" type="button" class="danger">Clear keys</button>
+        </div>
+        <p id="key-result" class="result" aria-live="polite"></p>
+        <p class="note">
+          Your keys stay in Folio's storage on this phone so the widget can refresh while Folio is closed. Each refresh sends them,
+          inside the encrypted request body, through Folio's relay to eToro; the relay uses them for that one request and keeps
+          nothing: no copies, no logs, no numbers. Only Read-only keys are accepted.
+        </p>
+      </section>
+
+      <section>
+        <h2>Settings</h2>
+        <div class="setting">
+          <span>Account</span>
+          <div class="seg" role="group" aria-label="Account">
+            <button type="button" data-env="real" aria-pressed="true">Real</button>
+            <button type="button" data-env="demo" aria-pressed="false">Demo</button>
+          </div>
+        </div>
+        <label class="setting toggle">
+          <span>% only <small>hide every amount</small></span>
+          <input id="pct" type="checkbox" />
+        </label>
+        <div class="setting col">
+          <span>Refresh every <strong id="refresh-label">2 min</strong></span>
+          <input id="refresh" type="range" min="60" max="900" step="30" value="120" />
+        </div>
+        <div class="setting">
+          <span>Currency</span>
+          <span id="currency" class="muted">As your account reports it (shown after a test)</span>
+        </div>
+        <p id="settings-result" class="result" aria-live="polite"></p>
+      </section>
+
+      <section>
+        <div class="row between">
+          <h2>Widget preview</h2>
+          <button id="refresh-preview" type="button" class="ghost">Refresh</button>
+        </div>
+        <p class="label">Card</p>
+        <div id="card" class="g-frame"></div>
+        <p class="label">Expanded</p>
+        <div id="expanded" class="g-frame"></div>
+        <p id="preview-note" class="note"></p>
+      </section>
+
+      <section>
+        <h2>Make a Read-only key on eToro</h2>
+        <ol>
+          <li>In eToro, open <b>Settings → Trading → API Key Management</b> and tap <b>Create New Key</b>.</li>
+          <li>Environment: <b>Real</b> or <b>Demo</b>, the same as Folio's Account setting. Each key works for one.</li>
+          <li>Permissions: <b>Read</b>. Folio refuses any key with Write permission.</li>
+          <li>Set an <b>expiry date</b>.</li>
+          <li>IP allowlist: <span id="ips"></span></li>
+          <li>Confirm with the code eToro sends, then copy the <b>Public API Key</b> and the <b>User Key</b> into the fields above.</li>
+        </ol>
+        <p class="note">Add the widget: Even app → Dashboard → add widget → Folio. Tap the Card on the glasses to expand it.</p>
+      </section>
+
+      <footer id="version"></footer>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

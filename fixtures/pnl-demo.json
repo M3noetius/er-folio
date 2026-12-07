@@ -1,0 +1,58 @@
+{
+  "clientPortfolio": {
+    "positions": [
+      {
+        "positionID": 3000000014,
+        "CID": 11111111,
+        "openDateTime": "2026-10-28T15:30:00.000Z",
+        "openRate": 170,
+        "instrumentID": 1001,
+        "isBuy": true,
+        "takeProfitRate": 0,
+        "stopLossRate": 0,
+        "mirrorID": 0,
+        "parentPositionID": 0,
+        "amount": 10000,
+        "leverage": 1,
+        "orderID": 3000500015,
+        "orderType": 17,
+        "units": 58.823529,
+        "totalFees": 0,
+        "initialAmountInDollars": 10000,
+        "isTslEnabled": false,
+        "isSettled": true,
+        "initialUnits": 58.823529,
+        "isPartiallyAltered": false,
+        "unitsBaseValueDollars": 10000,
+        "isDiscounted": false,
+        "openConversionRate": 1,
+        "totalExternalFees": 0,
+        "totalExternalTaxes": 0,
+        "isNoTakeProfit": true,
+        "isNoStopLoss": true,
+        "lotCount": 0,
+        "unrealizedPnL": {
+          "pnL": 1494.12,
+          "pnlAssetCurrency": 1494.12,
+          "exposureInAccountCurrency": 11494.12,
+          "exposureInAssetCurrency": 11494.12,
+          "marginInAccountCurrency": 10000,
+          "marginInAssetCurrency": 10000,
+          "marginCurrencyId": 1,
+          "assetCurrencyId": 1,
+          "closeRate": 195.4,
+          "closeConversionRate": 1,
+          "timestamp": "2026-12-07T15:30:00.000Z"
+        }
+      }
+    ],
+    "credit": 90000,
+    "mirrors": [],
+    "orders": [],
+    "ordersForOpen": [],
+    "ordersForClose": [],
+    "ordersForCloseMultiple": [],
+    "bonusCredit": 0,
+    "accountCurrencyId": 1
+  }
+}

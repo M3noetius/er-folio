@@ -1,0 +1,112 @@
+# Folio
+
+Your portfolio on the Even Realities G2 Dashboard, for eToro accounts. A read-only widget: equity,
+today's and open P/L, your biggest movers and your largest positions, in dollars and percent or in
+percent only. Folio shows numbers only. It isn't financial advice and can't trade.
+
+<p>
+  <img src="docs/sim/preview-amounts.jpg" alt="Card and Expanded previews with amounts" width="380" />
+  <img src="docs/sim/preview-pct-only.jpg" alt="Card and Expanded previews, % only" width="380" />
+</p>
+
+*(Previews on the phone page, drawn from an invented account in `fixtures/`.)*
+
+## What it shows
+
+**Card** (352×288): Real or Demo and the time of the numbers, equity, **Today** and **Open** P/L
+(each in $ and %), then today's two biggest movers (▲/▼, $ and %).
+
+**Expanded** (576×288): portfolio P/L %, cash available and invested, then the 8 largest positions:
+P/L $, P/L % and today's change %. Positions in the same instrument are one row; each copy-trader
+portfolio is one row (`@trader`), counted the way eToro does (its positions, its cash and the
+trader's closed-position profit).
+
+**% only** hides every amount: P/L and today in %, cash and invested as shares of equity.
+
+Errors are one line ("Key rejected: check it in Folio settings"). When eToro is busy the widget
+keeps the last good numbers with their time.
+
+## Privacy and safety (the point of this design)
+
+```
+phone: Even app  ──HTTPS POST {keys in the body}──▶  er-server /folio  ──GET──▶  public-api.etoro.com
+       (SDK local storage)                            in memory, one request          read endpoints only
+```
+
+- **Your keys live only on your phone**, in the Even app's storage for Folio, because the widget
+  refreshes while Folio is closed. The phone page never shows them again after saving.
+- **Why a relay at all:** eToro's API sends no CORS headers (browser pages can't call it, the phone
+  page included), and the Even app's widget fetch can't send eToro's key headers. So each refresh
+  goes through a pass-through module, `folio`, on er-server.
+- **The relay keeps nothing.** Keys and numbers exist inside one request: no cache, no database, no
+  counters or usage stats, no per-user state, nothing logged per request. `/folio/health` says only
+  that it is up. Keys travel in the POST body, never in a URL. `test/app.test.ts` checks that keys
+  never appear in a response, header, log line or error, and that every refresh asks eToro again.
+- **It only talks to eToro.** The outbound client allows GET to four read endpoints and nothing
+  else (`server/etoro-client.ts`); `test/client.test.ts` fails on any other path, method, origin or
+  query, and on any trading, transfer or watchlist path in the code.
+- **Read-only keys only.** Before reading your portfolio, Folio reads `/api/v1/me` and refuses the
+  key unless its scopes are listed and none is a write scope; a refused key is never saved on the
+  phone. Folio never tries a write to find out.
+- **A strangers' gate:** the private build carries an app key (never in this repo); the relay
+  refuses requests without it.
+
+| eToro endpoint (GET) | Used for |
+|---|---|
+| `/api/v1/me` | display name, the read-only check |
+| `/api/v1/trading/info/real/pnl` or `/demo/pnl` | positions, P/L, credit, orders, copy portfolios |
+| `/api/v1/market-data/search?instrumentId=…&fields=instrumentId,internalSymbolFull,dailyPriceChange` | ticker and daily % change of the instruments you hold |
+
+## How the numbers are computed (`core/portfolio.ts`)
+
+From eToro's guides, checked against their worked examples in `test/portfolio.test.ts`:
+
+- **Available cash** = credit − (manual pending market orders + pending limit orders)
+- **Total invested** = positions + copy positions + copy cash (available − closed profit) + pending orders + their external costs
+- **Open P/L** = Σ position P/L + Σ copy position P/L + Σ copy closed-position profit; **P/L %** = open P/L ÷ total invested
+- **Equity** = available cash + total invested + open P/L
+- **Position P/L %** = its P/L ÷ its invested amount
+
+**Today** (no eToro endpoint gives it for an account): for each position, the previous close is
+implied by the instrument's daily change, `P0 = P1 ÷ (1 + daily%)`, where `P1` is the position's
+current close rate. Today's P/L = `(P1 − P0) × units × direction × conversion rate`, or from the open
+rate for positions opened in the last 24 hours. If units don't reproduce eToro's own P/L (a
+leverage convention), the result is scaled to eToro's P/L. Today % = today ÷ (equity − today); a
+position's today % = its today P/L ÷ its exposure at the previous close (so a short gains when the
+price falls). The day's currency move of non-USD assets is not included. Amounts are USD, as eToro's
+API reports them.
+
+## Refresh interval, statelessly
+
+The Even app polls the widget every 60 s (the minimum). With a longer interval (phone setting,
+60–900 s, default 2 min), the relay fetches only in the first minute of each interval of the clock
+and answers other polls 429, so the app keeps what it shows: no per-user timers on the server.
+Changes on the phone page show up at the next fetch.
+
+## Development
+
+```bash
+npm install
+npm test            # unit tests, offline (fixtures/: invented account in eToro's documented shapes)
+npm run typecheck
+npm run sim         # simulator: local relay on :8804 with a fake eToro, app on :5218, automation :9946
+npm run qr          # Widget preview QR (dev server on :5218; widget requests go to the deployed relay)
+npm run app-key     # creates .env FOLIO_APP_KEY if missing; prints only its SHA-256 for the relay
+npm run er:pack     # er-pack/: the relay as Node 24 .ts files, no npm libraries
+npm run er:host     # loads er-pack/ like er-server does and checks it
+npm run pack        # private build folio-<version>.ehpk
+```
+
+In the fake eToro, user keys starting with `reject-key`, `busy-key`, `limit-key`, `write-key` or
+`noscope-key` simulate a rejected key, an outage, rate limiting, a key with write permission and
+a key whose scopes aren't listed.
+
+## er-server module `folio`
+
+`POST /folio/widget`, `POST /folio/test`, `GET /folio/health`. No database, no jobs, no libraries.
+One environment variable, not secret: `ER_FOLIO_APP_KEY_SHA256` (`npm run app-key`).
+
+## Acknowledgements
+
+`core/glyphs.ts` is generated from [`@evenrealities/pretext`](https://www.npmjs.com/package/@evenrealities/pretext)
+(MIT, © Even Realities). Folio is not affiliated with or endorsed by eToro.

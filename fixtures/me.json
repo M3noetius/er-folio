@@ -1,0 +1,11 @@
+{
+  "gcid": 1,
+  "realCid": 11111111,
+  "demoCid": 33333333,
+  "username": "folio_sample",
+  "firstName": "Sample",
+  "lastName": "User",
+  "scopes": [
+    "etoro-public:real:read"
+  ]
+}

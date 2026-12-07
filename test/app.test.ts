@@ -1,0 +1,177 @@
+// The HTTP handler end to end (a real http server, the fake eToro) and the privacy rules: the keys
+// never appear in a response, a log line or an error, and nothing about a user is kept.
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createFolio, inRefreshWindow } from '../server/app.ts';
+import { fakeEtoro, FIXTURE_NOW } from '../server/fake-etoro.ts';
+import { redact, EtoroError } from '../server/etoro-client.ts';
+import { FIELDS } from '../core/layout.ts';
+
+const APP_KEY = 'test-app-key-1234567890';
+const PK = 'PKsecretValue_0123456789';
+const UK = 'UKsecretValue_9876543210abcdef';
+
+let base = '';
+let server: http.Server;
+let clock = FIXTURE_NOW;
+const faults: unknown[] = [];
+const fake = fakeEtoro();
+const logs: string[] = [];
+
+beforeAll(async () => {
+  for (const m of ['log', 'info', 'warn', 'error', 'debug'] as const) vi.spyOn(console, m).mockImplementation((...a: unknown[]) => void logs.push(a.map(String).join(' ')));
+  const folio = createFolio({
+    appKeySha256: createHash('sha256').update(APP_KEY).digest('hex'),
+    fetch: fake.fetch,
+    now: () => clock,
+    onFault: (f) => faults.push(f),
+  });
+  server = http.createServer((req, res) => void folio.http(req, res));
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+afterAll(() => new Promise<void>((r) => server.close(() => r())));
+
+const seen: string[] = [];
+async function post(path: string, body: unknown) {
+  const res = await fetch(`${base}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+  const text = await res.text();
+  seen.push(text, JSON.stringify([...res.headers]));
+  return { status: res.status, json: JSON.parse(text) as Record<string, unknown>, headers: res.headers };
+}
+const body = (o: Record<string, unknown> = {}) => ({ pk: PK, uk: UK, env: 'real', pct: '0', refresh: '60', tz: 'UTC', ak: APP_KEY, ...o });
+
+describe('POST /widget', () => {
+  it('returns display-ready strings for every container', async () => {
+    const r = await post('/widget', body());
+    expect(r.status).toBe(200);
+    expect(Object.keys(r.json).sort()).toEqual([...FIELDS].sort());
+    expect(r.json.head).toMatch(/^Real · 15:30\n\$/);
+    expect(r.headers.get('access-control-allow-origin')).toBe('*');
+    expect(r.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('% only', async () => {
+    const r = await post('/widget', body({ pct: '1' }));
+    for (const v of Object.values(r.json)) expect(String(v)).not.toContain('$');
+  });
+
+  it('the refresh interval, statelessly: polls outside the window get 429 (the app keeps what it shows)', async () => {
+    expect(inRefreshWindow(0, 120)).toBe(true);
+    expect(inRefreshWindow(64_000, 120)).toBe(true);
+    expect(inRefreshWindow(65_000, 120)).toBe(false);
+    expect(inRefreshWindow(119_000, 120)).toBe(false);
+    expect(inRefreshWindow(12_345_000, 60)).toBe(true);
+    clock = Math.floor(FIXTURE_NOW / 120_000) * 120_000 + 90_000;
+    const before = fake.calls.length;
+    const r = await post('/widget', body({ refresh: '120' }));
+    expect(r.status).toBe(429);
+    expect(fake.calls.length).toBe(before);
+    // The phone page's previews always fetch.
+    expect((await post('/widget', body({ refresh: '120', src: 'phone' }))).status).toBe(200);
+    clock = FIXTURE_NOW;
+  });
+
+  it('a rejected key: 200 with the one-line error, no numbers', async () => {
+    const r = await post('/widget', body({ uk: 'reject-key-0000000' }));
+    expect(r.status).toBe(200);
+    expect(String(r.json.status).replace(/\n/g, ' ')).toBe('Key rejected: check it in Folio settings');
+    expect(r.json.c2).toBe('');
+  });
+
+  it('eToro busy on a widget poll: 503 so the app keeps the last good numbers; the phone sees the line', async () => {
+    const w = await post('/widget', body({ uk: 'busy-key-00000000' }));
+    expect(w.status).toBe(503);
+    expect(w.headers.get('retry-after')).toBe('60');
+    const p = await post('/widget', body({ uk: 'limit-key-0000000', src: 'phone' }));
+    expect(p.status).toBe(200);
+    expect(String(p.json.status).replace(/\n/g, ' ')).toBe('eToro busy, retrying');
+  });
+
+  it('wrong or missing app key, missing keys, junk bodies', async () => {
+    expect(String((await post('/widget', body({ ak: 'nope' }))).json.status).replace(/\n/g, ' ')).toBe('Update Folio to reconnect');
+    expect(String((await post('/widget', body({ uk: '' }))).json.status).replace(/\n/g, ' ')).toBe('Add your eToro keys in Folio settings');
+    expect((await post('/widget', `{"pk":"${PK}","uk":"${UK}",`)).status).toBe(200);
+    const big = await fetch(`${base}/widget`, { method: 'POST', body: 'x'.repeat(20_000) });
+    expect(big.status).toBe(200);
+  });
+
+  it('keeps nothing: every refresh asks eToro again', async () => {
+    const pnl = () => fake.calls.filter((c) => c.url.endsWith('/real/pnl')).length;
+    const n = pnl();
+    await post('/widget', body());
+    await post('/widget', body());
+    expect(pnl()).toBe(n + 2);
+  });
+});
+
+describe('read-only keys only', () => {
+  const pnlCalls = () => fake.calls.filter((c) => c.url.includes('/pnl')).length;
+
+  it('a key with a write scope is refused before the portfolio is read', async () => {
+    const n = pnlCalls();
+    const w = await post('/widget', body({ uk: 'write-key-00000000' }));
+    expect(w.status).toBe(200);
+    expect(String(w.json.status).replace(/\n/g, ' ')).toBe('Key can trade: use a Read-only key');
+    expect(w.json.c2).toBe('');
+    expect((await post('/test', body({ uk: 'write-key-00000000' }))).json).toEqual({ ok: false, error: 'Key can trade: use a Read-only key' });
+    expect(pnlCalls()).toBe(n);
+  });
+
+  it('a key whose scopes /me does not list is refused too (fail closed)', async () => {
+    const n = pnlCalls();
+    const w = await post('/widget', body({ uk: 'noscope-key-0000000' }));
+    expect(String(w.json.status).replace(/\n/g, ' ')).toBe("Can't confirm the key is read-only");
+    expect((await post('/test', body({ uk: 'noscope-key-0000000' }))).json).toEqual({ ok: false, error: "Can't confirm the key is read-only" });
+    expect(pnlCalls()).toBe(n);
+  });
+});
+
+describe('POST /test and GET /health', () => {
+  it('Test connection: display name and positions, never the keys', async () => {
+    const r = await post('/test', body());
+    expect(r.json).toEqual({ ok: true, name: 'folio_sample', env: 'real', positions: 13, copyPositions: 2, currency: 'USD', access: 'read' });
+    expect((await post('/test', body({ uk: 'reject-key-0000000' }))).json).toEqual({ ok: false, error: 'Key rejected: check it in Folio settings' });
+  });
+
+  it('health says only that it is up and configured', async () => {
+    const r = await fetch(`${base}/health`);
+    expect(await r.json()).toEqual({ ok: true, configured: true, stores: 'nothing' });
+  });
+
+  it('unconfigured: refuses everything', async () => {
+    const f = createFolio({ fetch: fake.fetch });
+    expect(f.health().configured).toBe(false);
+  });
+});
+
+describe('privacy', () => {
+  it('the keys never appear in responses, headers, logs or faults', () => {
+    const everything = [...seen, ...logs, JSON.stringify(faults)].join('\n');
+    expect(everything.length).toBeGreaterThan(1000);
+    for (const k of [PK, UK, APP_KEY]) expect(everything).not.toContain(k);
+  });
+
+  it('nothing logged per request', () => {
+    expect(logs).toEqual([]);
+    expect(faults).toEqual([]);
+  });
+
+  it('errors carry a kind and a status only', () => {
+    const e = new EtoroError('auth', 401);
+    expect(e.message).toBe('eToro 401');
+    expect(redact(`x ${PK} y ${UK}`, { publicKey: PK, userKey: UK })).toBe('x [redacted] y [redacted]');
+  });
+
+  it('no storage, timers, logging or caches in the shipped server code', () => {
+    const dir = new URL('../server/', import.meta.url);
+    for (const f of readdirSync(dir).filter((x) => x.endsWith('.ts') && !['main.ts', 'fake-etoro.ts', 'er-module-kit.ts'].includes(x))) {
+      const src = readFileSync(new URL(f, dir), 'utf8');
+      expect(src, f).not.toMatch(/\bconsole\.|writeFile|appendFile|createWriteStream|setInterval|setTimeout|localStorage|\bpg\b|sqlite/);
+      expect(src, f).not.toMatch(/log\.(info|debug|trace)\(/);
+    }
+  });
+});

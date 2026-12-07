@@ -1,0 +1,67 @@
+{
+  "page": 1,
+  "pageSize": 12,
+  "totalItems": 12,
+  "items": [
+    {
+      "instrumentId": 1001,
+      "internalSymbolFull": "AAPL",
+      "dailyPriceChange": 0.85
+    },
+    {
+      "instrumentId": 1002,
+      "internalSymbolFull": "NVDA",
+      "dailyPriceChange": 2.4
+    },
+    {
+      "instrumentId": 1003,
+      "internalSymbolFull": "TSLA",
+      "dailyPriceChange": -3.1
+    },
+    {
+      "instrumentId": 1004,
+      "internalSymbolFull": "MSFT",
+      "dailyPriceChange": 0.4
+    },
+    {
+      "instrumentId": 100000,
+      "internalSymbolFull": "BTC",
+      "dailyPriceChange": 1.2
+    },
+    {
+      "instrumentId": 100001,
+      "internalSymbolFull": "ETH",
+      "dailyPriceChange": -0.9
+    },
+    {
+      "instrumentId": 1005,
+      "internalSymbolFull": "AMZN",
+      "dailyPriceChange": -0.6
+    },
+    {
+      "instrumentId": 1006,
+      "internalSymbolFull": "KO",
+      "dailyPriceChange": 0.1
+    },
+    {
+      "instrumentId": 18,
+      "internalSymbolFull": "GOLD",
+      "dailyPriceChange": 0.3
+    },
+    {
+      "instrumentId": 1007,
+      "internalSymbolFull": "META",
+      "dailyPriceChange": -1.5
+    },
+    {
+      "instrumentId": 1008,
+      "internalSymbolFull": "JPM",
+      "dailyPriceChange": 0.7
+    },
+    {
+      "instrumentId": 1009,
+      "internalSymbolFull": "V",
+      "dailyPriceChange": -0.2
+    }
+  ]
+}

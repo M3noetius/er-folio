@@ -1,0 +1,193 @@
+// Folio's HTTP handler: a zero-state pass-through to eToro.
+//
+//   POST /widget   the Even app's widget refresh (and the phone page's previews): keys in the JSON
+//                  body → eToro → display-ready strings
+//   POST /test     Test connection on the phone page: /me (read-only check) and one portfolio call
+//   GET  /health   up and configured, nothing else
+//
+// Privacy rules this file keeps (test/privacy.test.ts checks them):
+// - The keys and the numbers exist only inside one request. No cache, no counters, no database,
+//   no per-user timers or maps: nothing about a user survives the response.
+// - Nothing is logged per request. Bodies, keys, eToro responses and error messages from parsing a
+//   body (V8 quotes the input in them) are never logged or echoed.
+// - Only public-api.etoro.com is ever called, GET only (etoro-client.ts).
+// - Read-only keys only: /me must list the key's scopes and none may be a write scope, or the key
+//   is refused before the portfolio is read (folio.ts requireReadOnly).
+import { createHash, timingSafeEqual } from 'node:crypto';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { ERROR_LINES, TRANSIENT, type ErrorKind } from '../core/errors.ts';
+import { BadResponse, ENVS, type Env } from '../core/etoro.ts';
+import { POLL_S, REFRESH } from '../core/manifest.ts';
+import { errorPayload, widgetPayload } from '../core/widget.ts';
+import { EtoroClient, EtoroError, type FetchLike, type Keys } from './etoro-client.ts';
+import { KeyRefused, loadSnapshot, testConnection } from './folio.ts';
+
+export const MAX_BODY = 16 * 1024;
+const KEY_RE = /^[A-Za-z0-9._~+/=-]{8,4096}$/;
+
+export interface FolioOptions {
+  /** SHA-256 (hex) of the app key baked into the build; requests without it are refused. */
+  appKeySha256?: string;
+  fetch?: FetchLike;
+  now?: () => number;
+  /** Unexpected failures only, as {route, error name}. Never a message, body or key. */
+  onFault?: (fault: { route: string; error: string }) => void;
+}
+
+interface Body {
+  keys: Keys;
+  env: Env;
+  pctOnly: boolean;
+  refresh: number;
+  tz: string | undefined;
+  phone: boolean;
+}
+
+type Parsed = { ok: true; body: Body } | { ok: false; kind: ErrorKind; env: Env };
+
+const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
+
+const CORS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'GET, POST, OPTIONS',
+  'access-control-allow-headers': 'content-type',
+  'access-control-max-age': '600',
+};
+
+function send(res: ServerResponse, status: number, body: unknown, extra: Record<string, string> = {}): void {
+  res
+    .writeHead(status, {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
+      ...CORS,
+      ...extra,
+    })
+    .end(JSON.stringify(body));
+}
+
+async function readBody(req: IncomingMessage): Promise<string | null> {
+  const declared = Number(req.headers['content-length'] ?? 0);
+  if (declared > MAX_BODY) return null;
+  const chunks: Buffer[] = [];
+  let n = 0;
+  for await (const c of req as AsyncIterable<Buffer>) {
+    n += c.length;
+    if (n > MAX_BODY) return null;
+    chunks.push(c);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+/**
+ * The user's refresh interval without keeping any state: the Even app polls every 60 s, and the
+ * server fetches only in the first minute of each `refresh`-long window of the clock (other polls get
+ * 429, so the app keeps what it shows). 60 s means every poll.
+ */
+export function inRefreshWindow(nowMs: number, refresh: number): boolean {
+  if (refresh <= POLL_S) return true;
+  return Math.floor(nowMs / 1000) % refresh < POLL_S + 5;
+}
+
+export function createFolio(opts: FolioOptions) {
+  const now = opts.now ?? Date.now;
+  const want = /^[0-9a-f]{64}$/i.test(opts.appKeySha256 ?? '') ? Buffer.from(opts.appKeySha256!, 'hex') : null;
+  const configured = want !== null;
+
+  const appKeyOk = (ak: unknown): boolean => {
+    if (!want || typeof ak !== 'string' || !ak) return false;
+    return timingSafeEqual(createHash('sha256').update(ak).digest(), want);
+  };
+
+  function parse(raw: string | null): Parsed {
+    let j: Record<string, unknown>;
+    try {
+      const v: unknown = raw ? JSON.parse(raw) : null;
+      if (typeof v !== 'object' || v === null || Array.isArray(v)) return { ok: false, kind: 'setup', env: 'real' };
+      j = v as Record<string, unknown>;
+    } catch {
+      return { ok: false, kind: 'setup', env: 'real' }; // the parse error is dropped: it quotes the body
+    }
+    const env: Env = ENVS.includes(j.env as Env) ? (j.env as Env) : 'real';
+    if (!appKeyOk(j.ak)) return { ok: false, kind: 'app', env };
+    const pk = str(j.pk)?.trim() ?? '';
+    const uk = str(j.uk)?.trim() ?? '';
+    if (!KEY_RE.test(pk) || !KEY_RE.test(uk)) return { ok: false, kind: 'setup', env };
+    const r = Number(str(j.refresh) ?? j.refresh);
+    const refresh = Number.isFinite(r) ? Math.min(REFRESH.max, Math.max(REFRESH.min, Math.round(r))) : REFRESH.def;
+    const tz = str(j.tz);
+    return {
+      ok: true,
+      body: {
+        keys: { publicKey: pk, userKey: uk },
+        env,
+        pctOnly: j.pct === '1' || j.pct === true,
+        refresh,
+        tz: tz && tz.length <= 64 ? tz : undefined,
+        phone: j.src === 'phone',
+      },
+    };
+  }
+
+  const kindOf = (e: unknown): ErrorKind =>
+    e instanceof EtoroError || e instanceof KeyRefused ? e.kind : e instanceof BadResponse ? 'bad' : 'server';
+
+  async function widget(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const p = parse(await readBody(req));
+    if (!configured) return failWidget(res, 'server', 'real', false, undefined);
+    if (!p.ok) return failWidget(res, p.kind, p.env, true, undefined);
+    const b = p.body;
+    if (!b.phone && !inRefreshWindow(now(), b.refresh)) {
+      return send(res, 429, { wait: true }, { 'retry-after': String(POLL_S) });
+    }
+    try {
+      const snap = await loadSnapshot(new EtoroClient(b.keys, { fetch: opts.fetch }), b.env, now);
+      send(res, 200, widgetPayload(snap, { pctOnly: b.pctOnly, tz: b.tz }));
+    } catch (e) {
+      const kind = kindOf(e);
+      if (kind === 'server') opts.onFault?.({ route: 'widget', error: e instanceof Error ? e.name : 'unknown' });
+      failWidget(res, kind, b.env, b.phone, b.tz);
+    }
+  }
+
+  /**
+   * Transient failures on a widget poll answer 503: the Even app keeps the last good numbers with
+   * their time. Everything else (and every phone preview) gets the error line to show.
+   */
+  function failWidget(res: ServerResponse, kind: ErrorKind, env: Env, phone: boolean, tz: string | undefined): void {
+    if (TRANSIENT.has(kind) && !phone) return send(res, 503, { error: ERROR_LINES[kind] }, { 'retry-after': String(POLL_S) });
+    send(res, 200, errorPayload(env, ERROR_LINES[kind], now(), tz));
+  }
+
+  async function test(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const p = parse(await readBody(req));
+    if (!configured) return send(res, 200, { ok: false, error: ERROR_LINES.server });
+    if (!p.ok) return send(res, 200, { ok: false, error: ERROR_LINES[p.kind] });
+    try {
+      send(res, 200, await testConnection(new EtoroClient(p.body.keys, { fetch: opts.fetch }), p.body.env));
+    } catch (e) {
+      const kind = kindOf(e);
+      if (kind === 'server') opts.onFault?.({ route: 'test', error: e instanceof Error ? e.name : 'unknown' });
+      send(res, 200, { ok: false, error: ERROR_LINES[kind] });
+    }
+  }
+
+  const health = () => ({ ok: true, configured, stores: 'nothing' });
+
+  async function http(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const path = (req.url ?? '/').split('?')[0] || '/';
+    try {
+      if (req.method === 'OPTIONS') return void res.writeHead(204, CORS).end();
+      if (path === '/health' && req.method === 'GET') return send(res, 200, health());
+      if (path === '/widget' && req.method === 'POST') return await widget(req, res);
+      if (path === '/test' && req.method === 'POST') return await test(req, res);
+      send(res, 404, { error: 'not found' });
+    } catch (e) {
+      opts.onFault?.({ route: path === '/widget' || path === '/test' ? path.slice(1) : 'other', error: e instanceof Error ? e.name : 'unknown' });
+      if (!res.headersSent) send(res, 500, { error: 'internal' });
+      else res.destroy();
+    }
+  }
+
+  return { http, health };
+}
