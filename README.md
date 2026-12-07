@@ -50,6 +50,11 @@ phone: Even app  ──HTTPS POST {keys in the body}──▶  er-server /folio 
   phone. Folio never tries a write to find out.
 - **A strangers' gate:** the private build carries an app key (never in this repo); the relay
   refuses requests without it.
+- **The host:** er-server never reads, buffers or captures request bodies (raw bytes go straight to
+  Folio's handler) and runs Folio with its per-request log line switched off (`logRequests: false`;
+  no other module's lines carry an IP either). Its per-IP rate limiter (120/min) keeps the client
+  address in memory for its token bucket only, never logged or stored. Render's edge may keep its
+  own operational data under Render's policies, outside our control.
 
 | eToro endpoint (GET) | Used for |
 |---|---|
