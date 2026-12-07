@@ -17,7 +17,7 @@ percentages and are never sent to the glasses or the phone page.
 
 ```
 P/L +9.15% · Cash 18.38%
-TCash 19.83% · Real · 14:05
+CCash 1.45% · Real · 14:05
 Position    P/L %    Today    Cash
 NVDA        +31.8%   +2.40%
 @Trader     +5.26%   +0.32%   15.4%
@@ -25,7 +25,7 @@ NVDA        +31.8%   +2.40%
 ```
 
 - **P/L**: open P/L in % of the total invested. **Cash**: the account's available cash in % of equity.
-- **TCash**: your total cash, the account's own plus the cash inside every copy portfolio, in % of equity (shown when you copy someone).
+- **CCash** (copy cash): only the free cash inside your copy portfolios, in % of equity (shown when you copy someone). Cash and CCash never overlap.
 - **Cash column**: for each copied trader, the share of that copy portfolio held in cash.
 
 **Expanded** (576×288): the same header in one line, then **every** holding as eToro's app groups

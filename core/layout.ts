@@ -28,7 +28,7 @@ const box = (id: number, name: string, x: number, y: number, w: number, lines: n
  * Percentages only: no money amount is ever shown.
  *
  * Card 352×288 (the default view): the holdings table.
- *   head          P/L +9.15% · Cash 18.38%  /  TCash 1.45% · Real · 14:05 (TCash: total cash, yours plus your copies')
+ *   head          P/L +9.15% · Cash 18.38%  /  CCash 1.45% · Real · 14:05 (CCash: free cash inside your copies)
  *   cn cp cd cc   a label line, then the 7 largest holdings: name, P/L %, today %, and for a
  *                 copied trader the share of that copy held in cash
  */
@@ -47,7 +47,7 @@ export const CARD: View = {
 /**
  * Expanded 576×288: every holding as eToro groups them (one row per instrument, one per copied
  * trader), 8 to a page; more pages turn at each refresh.
- *   xhead          Real · P/L +9.15% · Cash 18.38% · TCash 1.45% · 1/3 · 14:05
+ *   xhead          Real · P/L +9.15% · Cash 18.38% · CCash 1.45% · 1/3 · 14:05
  *   xn xp xd xc    a label line, then 8 holdings: name, P/L %, today %, copy cash %
  */
 export const EXPANDED: View = {

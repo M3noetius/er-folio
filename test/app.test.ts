@@ -51,7 +51,7 @@ describe('POST /widget', () => {
     const r = await post('/widget', body());
     expect(r.status).toBe(200);
     expect(Object.keys(r.json).sort()).toEqual([...FIELDS].sort());
-    expect(r.json.head).toMatch(/^P\/L [+-][\d.]+% · Cash [\d.]+%\nTCash [\d.]+% · Real · 15:30$/);
+    expect(r.json.head).toMatch(/^P\/L [+-][\d.]+% · Cash [\d.]+%\nCCash [\d.]+% · Real · 15:30$/);
     expect(r.headers.get('access-control-allow-origin')).toBe('*');
     expect(r.headers.get('cache-control')).toBe('no-store');
   });

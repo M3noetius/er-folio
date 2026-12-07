@@ -89,15 +89,15 @@ export function widgetPayload(s: Snapshot, opt: WidgetOptions): Payload {
   const plText = `P/L ${maybe(t.openPct, pct)}`;
   const share = (x: number) => maybe(t.equity > 0 ? (x / t.equity) * 100 : null, (n) => pct(n, false));
   const cashText = `Cash ${share(t.cash)}`;
-  // TCash: total cash, the account's own plus the cash inside every copy portfolio (only when you
-  // copy someone; otherwise it would equal Cash).
-  const tcashText = t.copies ? `TCash ${share(t.cash + t.copyCash)}` : '';
+  // Cash is the account's own free cash; CCash ("copy cash") is only the free cash inside the copy
+  // portfolios. They never overlap. CCash shows only when you copy someone.
+  const ccashText = t.copies ? `CCash ${share(t.copyCash)}` : '';
 
   // Card: P/L and cash, then copy cash, where and when, then the largest holdings.
   p.head = fitBox(
     [
       fitParts([{ text: plText, prio: 9 }, { text: cashText, prio: 8 }], head.w),
-      fitParts([{ text: tcashText, prio: 9 }, { text: env, prio: 5 }, { text: time, prio: 8 }], head.w),
+      fitParts([{ text: ccashText, prio: 9 }, { text: env, prio: 5 }, { text: time, prio: 8 }], head.w),
     ],
     head,
   );
@@ -111,7 +111,7 @@ export function widgetPayload(s: Snapshot, opt: WidgetOptions): Payload {
       { text: env, prio: 7 },
       { text: plText, prio: 6 },
       { text: cashText, prio: 5 },
-      { text: tcashText, prio: 4 },
+      { text: ccashText, prio: 4 },
       { text: pg.pages > 1 ? `${pg.page + 1}/${pg.pages}` : '', prio: 9 },
       { text: time, prio: 8 },
     ],
