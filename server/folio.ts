@@ -20,10 +20,38 @@ export class KeyRefused extends Error {
  * write scope. Nothing is ever written to find out: this is a GET of /me.
  */
 export async function requireReadOnly(client: EtoroClient): Promise<Me> {
-  const me = parseMe(await client.get(PATHS.me));
+  let raw: unknown;
+  try {
+    raw = await client.get(PATHS.me);
+  } catch (e) {
+    // Any valid key may read /me: a 403 here means eToro refuses this caller (e.g. the key's IP allowlist).
+    if (e instanceof EtoroError && e.status === 403) throw new EtoroError('meForbidden', 403, e.path, e.code);
+    throw e;
+  }
+  const me = parseMe(raw);
   if (me.access === 'write') throw new KeyRefused('write');
   if (me.access !== 'read') throw new KeyRefused('unverified');
   return me;
+}
+
+/**
+ * The portfolio for `env`. On a 403, say why when we can: identity verification (eToro's code), or
+ * a key made for the other environment (its pnl reads fine: one more GET, only on this error).
+ */
+export async function readPortfolio(client: EtoroClient, env: Env): Promise<unknown> {
+  try {
+    return await client.get(pnlPath(env));
+  } catch (e) {
+    if (!(e instanceof EtoroError) || e.status !== 403) throw e;
+    if (e.code && /kyc|verif/i.test(e.code)) throw new EtoroError('kyc', 403, e.path, e.code);
+    const other: Env = env === 'real' ? 'demo' : 'real';
+    try {
+      await client.get(pnlPath(other));
+    } catch {
+      throw e;
+    }
+    throw new EtoroError(other === 'demo' ? 'isDemo' : 'isReal', 403, e.path, e.code);
+  }
 }
 
 /** Only the fields Folio reads from market-data search (symbol and daily % change). */
@@ -46,7 +74,7 @@ export async function quotesFor(client: EtoroClient, ids: number[]): Promise<Map
  */
 export async function loadSnapshot(client: EtoroClient, env: Env, now: () => number): Promise<Snapshot> {
   await requireReadOnly(client);
-  const account = parseAccount(await client.get(pnlPath(env)));
+  const account = parseAccount(await readPortfolio(client, env));
   let quotes = new Map<number, Quote>();
   const ids = instrumentIds(account);
   if (ids.length) {
@@ -74,7 +102,7 @@ export interface TestResult {
 /** Test connection: /me (display name + the read-only check), then one portfolio (pnl) call. */
 export async function testConnection(client: EtoroClient, env: Env): Promise<TestResult> {
   const me = await requireReadOnly(client);
-  const a = parseAccount(await client.get(pnlPath(env)));
+  const a = parseAccount(await readPortfolio(client, env));
   const { manual, copy } = countPositions(a);
   return { ok: true, name: me.name, env, positions: manual + copy, copyPositions: copy, currency: currencyNote(a.currencyId), access: 'read' };
 }

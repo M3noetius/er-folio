@@ -130,11 +130,26 @@ describe('read-only keys only', () => {
   });
 });
 
+describe('403s explained', () => {
+  it('a Demo key with Account set to Real: detected, with the step and eToro code', async () => {
+    expect((await post('/test', body({ uk: 'demo-key-000000000' }))).json).toEqual({
+      ok: false,
+      error: 'This is a Demo key: set Account to Demo in Folio (eToro 403 Forbidden, Real portfolio)',
+    });
+    expect(String((await post('/widget', body({ uk: 'demo-key-000000000' }))).json.status).replace(/\n/g, ' ')).toBe('This is a Demo key: set Account to Demo in Folio');
+  });
+
+  it('identity verification and IP allowlist refusals', async () => {
+    expect((await post('/test', body({ uk: 'kyc-key-0000000000' }))).json.error).toBe('eToro needs identity verification for Real data (eToro 403 KycRequired, Real portfolio)');
+    expect((await post('/test', body({ uk: 'ipblock-key-000000' }))).json.error).toBe("eToro refused the key from Folio's relay: check the key's IP allowlist (eToro 403 Forbidden, account check)");
+  });
+});
+
 describe('POST /test and GET /health', () => {
   it('Test connection: display name and positions, never the keys', async () => {
     const r = await post('/test', body());
     expect(r.json).toEqual({ ok: true, name: 'folio_sample', env: 'real', positions: 13, copyPositions: 2, currency: 'USD', access: 'read' });
-    expect((await post('/test', body({ uk: 'reject-key-0000000' }))).json).toEqual({ ok: false, error: 'Key rejected: check it in Folio settings' });
+    expect((await post('/test', body({ uk: 'reject-key-0000000' }))).json).toEqual({ ok: false, error: 'Key rejected: check it in Folio settings (eToro 401 Unauthorized, account check)' });
   });
 
   it('health says only that it is up and configured', async () => {

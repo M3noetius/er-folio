@@ -19,7 +19,7 @@ import { ERROR_LINES, TRANSIENT, type ErrorKind } from '../core/errors.ts';
 import { BadResponse, ENVS, type Env } from '../core/etoro.ts';
 import { POLL_S, REFRESH } from '../core/manifest.ts';
 import { errorPayload, widgetPayload } from '../core/widget.ts';
-import { EtoroClient, EtoroError, type FetchLike, type Keys } from './etoro-client.ts';
+import { EtoroClient, EtoroError, PATHS, type FetchLike, type Keys } from './etoro-client.ts';
 import { KeyRefused, loadSnapshot, testConnection } from './folio.ts';
 
 export const MAX_BODY = 16 * 1024;
@@ -44,6 +44,14 @@ interface Body {
 }
 
 type Parsed = { ok: true; body: Body } | { ok: false; kind: ErrorKind; env: Env };
+
+const STEP: Record<string, string> = { [PATHS.me]: 'account check', [PATHS.pnlReal]: 'Real portfolio', [PATHS.pnlDemo]: 'Demo portfolio', [PATHS.search]: 'market data' };
+
+/** For Test connection: which eToro call failed and eToro's own code, e.g. " (eToro 403 Forbidden, Real portfolio)". */
+function detail(e: unknown): string {
+  if (!(e instanceof EtoroError) || !e.status) return '';
+  return ` (eToro ${e.status}${e.code ? ` ${e.code}` : ''}${STEP[e.path] ? `, ${STEP[e.path]}` : ''})`;
+}
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
 
@@ -168,7 +176,7 @@ export function createFolio(opts: FolioOptions) {
     } catch (e) {
       const kind = kindOf(e);
       if (kind === 'server') opts.onFault?.({ route: 'test', error: e instanceof Error ? e.name : 'unknown' });
-      send(res, 200, { ok: false, error: ERROR_LINES[kind] });
+      send(res, 200, { ok: false, error: `${ERROR_LINES[kind]}${detail(e)}` });
     }
   }
 

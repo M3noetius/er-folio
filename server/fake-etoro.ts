@@ -1,6 +1,6 @@
 // A stand-in for public-api.etoro.com built from fixtures/ (dev server and tests only; never
 // packed). Special key values simulate failures: "reject-key…" → 401, "busy-key…" → 503,
-// "limit-key…" → 429, "write-key…" → /me lists a write scope, "noscope-key…" → /me lists none. It records each request's method and URL (never headers) for the tests.
+// "limit-key…" → 429, "write-key…" → /me lists a write scope, "noscope-key…" → /me lists none, "demo-key…" → 403 on the Real portfolio, "kyc-key…" → 403 KycRequired, "ipblock-key…" → 403 on everything. It records each request's method and URL (never headers) for the tests.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,6 +26,7 @@ export function fakeEtoro(opts: { searchFails?: boolean } = {}): FakeEtoro {
     if (uk.startsWith('reject-key')) return json(401, { errorCode: 'Unauthorized' });
     if (uk.startsWith('busy-key')) return json(503, { error: 'unavailable' });
     if (uk.startsWith('limit-key')) return json(429, { error: 'rate' });
+    if (uk.startsWith('ipblock-key')) return json(403, { errorCode: 'Forbidden', errorMessage: 'IP not allowed' });
     const u = new URL(url);
     switch (u.pathname) {
       case '/api/v1/me': {
@@ -35,6 +36,8 @@ export function fakeEtoro(opts: { searchFails?: boolean } = {}): FakeEtoro {
         return json(200, me);
       }
       case '/api/v1/trading/info/real/pnl':
+        if (uk.startsWith('demo-key')) return json(403, { errorCode: 'Forbidden', errorMessage: 'demo key' });
+        if (uk.startsWith('kyc-key')) return json(403, { errorCode: 'KycRequired', errorMessage: 'verify' });
         return json(200, load('pnl-real.json'));
       case '/api/v1/trading/info/demo/pnl':
         return json(200, load('pnl-demo.json'));

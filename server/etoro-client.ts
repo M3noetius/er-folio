@@ -65,16 +65,39 @@ export function guardedFetch(inner: FetchLike): FetchLike {
   };
 }
 
-/** A failed eToro call. Carries only a kind and an HTTP status: never keys, URLs with data, or bodies. */
+/**
+ * A failed eToro call. Carries a kind, the HTTP status, which endpoint answered and eToro's own error
+ * code (a short identifier such as "Forbidden", sanitized): never keys, URLs with data, or bodies.
+ */
 export class EtoroError extends Error {
   readonly kind: ErrorKind;
   readonly status: number;
-  constructor(kind: ErrorKind, status: number) {
+  readonly path: string;
+  readonly code: string | null;
+  constructor(kind: ErrorKind, status: number, path = '', code: string | null = null) {
     super(`eToro ${status || kind}`);
     this.name = 'EtoroError';
     this.kind = kind;
     this.status = status;
+    this.path = path;
+    this.code = code;
   }
+}
+
+const CODE_RE = /^[A-Za-z][A-Za-z0-9_.-]{0,40}$/;
+
+/** eToro's error identifier from an error body ({errorCode} or {error: {code}}), if it looks like one. */
+export function errorCode(body: string): string | null {
+  try {
+    const j = JSON.parse(body) as Record<string, unknown>;
+    const nested = j.error && typeof j.error === 'object' ? (j.error as Record<string, unknown>).code : undefined;
+    for (const c of [j.errorCode, j.code, nested, typeof j.error === 'string' ? j.error : undefined]) {
+      if (typeof c === 'string' && CODE_RE.test(c)) return c;
+    }
+  } catch {
+    // not JSON
+  }
+  return null;
 }
 
 export interface Keys {
@@ -117,11 +140,16 @@ export class EtoroClient {
       });
     } catch (e) {
       if (e instanceof ReadOnlyViolation) throw e;
-      throw new EtoroError('network', 0); // the cause is dropped: it could echo request details
+      throw new EtoroError('network', 0, path); // the cause is dropped: it could echo request details
     }
     if (!res.ok) {
-      await res.body?.cancel().catch(() => {});
-      throw new EtoroError(kindForStatus(res.status), res.status);
+      let code: string | null = null;
+      try {
+        code = errorCode((await res.text()).slice(0, 2048));
+      } catch {
+        // unreadable body: no code
+      }
+      throw new EtoroError(kindForStatus(res.status), res.status, path, code);
     }
     const len = Number(res.headers.get('content-length') ?? 0);
     if (len > MAX_BYTES) {

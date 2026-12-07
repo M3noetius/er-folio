@@ -1,11 +1,15 @@
 // The one short line the widget shows for each failure, and whether it is worth retrying. Lines
 // never contain keys, response bodies or anything the user sent.
 
-export type ErrorKind = 'auth' | 'forbidden' | 'write' | 'unverified' | 'rate' | 'down' | 'network' | 'bad' | 'setup' | 'app' | 'server';
+export type ErrorKind = 'auth' | 'forbidden' | 'meForbidden' | 'isDemo' | 'isReal' | 'kyc' | 'write' | 'unverified' | 'rate' | 'down' | 'network' | 'bad' | 'setup' | 'app' | 'server';
 
 export const ERROR_LINES: Record<ErrorKind, string> = {
   auth: 'Key rejected: check it in Folio settings',
   forbidden: 'Key not allowed here: check Real/Demo in Folio',
+  meForbidden: "eToro refused the key from Folio's relay: check the key's IP allowlist",
+  isDemo: 'This is a Demo key: set Account to Demo in Folio',
+  isReal: 'This is a Real key: set Account to Real in Folio',
+  kyc: 'eToro needs identity verification for Real data',
   write: 'Key can trade: use a Read-only key',
   unverified: "Can't confirm the key is read-only",
   rate: 'eToro busy, retrying',
