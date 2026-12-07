@@ -91,6 +91,8 @@ export interface Row {
   dayPct: number | null;
   /** Current value (invested + P/L): the size used for ordering. */
   value: number;
+  /** Copy portfolios only: the share of the copy's current value held in cash (not in positions). */
+  cashPct: number | null;
 }
 
 export interface Totals {
@@ -108,6 +110,10 @@ export interface Totals {
   todayPartial: boolean;
   positions: number;
   copyPositions: number;
+  /** Copied traders (copy portfolios). */
+  copies: number;
+  /** Cash held inside all copy portfolios (their available amount): "TCash". */
+  copyCash: number;
 }
 
 export interface Snapshot {
@@ -150,7 +156,7 @@ export function buildSnapshot(a: Account, env: Env, quotes: Map<number, Quote>, 
       known++;
     }
   };
-  const toRow = (key: string, label: string, copy: boolean, t: Acc): Row => ({
+  const toRow = (key: string, label: string, copy: boolean, t: Acc, cash: number | null = null): Row => ({
     key,
     label,
     copy,
@@ -161,6 +167,7 @@ export function buildSnapshot(a: Account, env: Env, quotes: Map<number, Quote>, 
     day: t.known ? t.day : null,
     dayPct: t.known ? pctOf(t.day, t.exposure) : null,
     value: t.invested + t.pnl,
+    cashPct: cash === null ? null : pctOf(cash, t.invested + t.pnl),
   });
 
   const byInstrument = new Map<number, Acc>();
@@ -176,7 +183,7 @@ export function buildSnapshot(a: Account, env: Env, quotes: Map<number, Quote>, 
     // A copy portfolio's size and P/L as the guides count them: its cash and closed profit too.
     t.invested += m.availableAmount - m.closedNetProfit;
     t.pnl += m.closedNetProfit;
-    rows.push(toRow(`m:${m.id}`, `@${m.username || m.id}`, true, t));
+    rows.push(toRow(`m:${m.id}`, `@${m.username || m.id}`, true, t, m.availableAmount));
   }
   rows.sort((x, y) => y.value - x.value || x.label.localeCompare(y.label));
 
@@ -200,6 +207,8 @@ export function buildSnapshot(a: Account, env: Env, quotes: Map<number, Quote>, 
       todayPartial: known > 0 && known < total,
       positions: manual + copy,
       copyPositions: copy,
+      copies: a.mirrors.length,
+      copyCash: a.mirrors.reduce((n, m) => n + m.availableAmount, 0),
     },
     rows,
     at: now,

@@ -1,7 +1,7 @@
 // Snapshot → the display-ready strings the Even app binds to the widget's containers. Everything
 // is fitted here (the app only binds): each line cut to its box width with the glasses' font
 // metrics, at most the box's lines, at most 512 bytes per container.
-import { clock, groupInt, maybe, money, pct } from './format.ts';
+import { clock, maybe, pct } from './format.ts';
 import { ERROR_LINES, SHORT_LINES, type ErrorKind } from './errors.ts';
 import { CARD, CARD_ROWS, EXPANDED, FIELDS, INITIAL_BYTES, MAX_BYTES, PAGE_ROWS, type Box, type Payload } from './layout.ts';
 import type { Row, Snapshot } from './portfolio.ts';
@@ -9,8 +9,6 @@ import { textPx } from './textwidth.ts';
 import type { Env } from './etoro.ts';
 
 export interface WidgetOptions {
-  /** Hide every money amount; percentages only. */
-  pctOnly: boolean;
   /** IANA time zone for "updated" times. */
   tz?: string;
   /** Expanded page to show (wraps around); the server turns it at each refresh. */
@@ -53,17 +51,11 @@ function blank(): Payload {
   return Object.fromEntries(FIELDS.map((f) => [f, '']));
 }
 
-/** Whole dollars for the narrow Card columns: +$955 · -$1,235 · +$12.3k · +$1.2M. */
-export function moneyShort(n: number, signed = true): string {
-  const a = Math.abs(n);
-  const body = a >= 1e6 ? `${(a / 1e6).toFixed(1)}M` : a >= 1e4 ? `${(a / 1e3).toFixed(1)}k` : groupInt(a);
-  const sign = n <= -0.5 ? '-' : signed && n >= 0.5 ? '+' : '';
-  return `${sign}$${body}`;
-}
-
 /** Percent for the narrow Card columns: one decimal from 10% up (+31.8%), two below (+2.40%). */
-export function pctShort(n: number): string {
-  return Math.abs(n) >= 10 && Math.abs(n) < 100 ? `${n > 0 ? '+' : '-'}${Math.abs(n).toFixed(1)}%` : pct(n);
+export function pctShort(n: number, signed = true): string {
+  const a = Math.abs(n);
+  if (a >= 10 && a < 100) return `${signed ? (n > 0 ? '+' : '-') : ''}${a.toFixed(1)}%`;
+  return pct(n, signed);
 }
 
 /** Number of Expanded pages for this snapshot, and the rows of page `i` (wrapping). */
@@ -73,17 +65,21 @@ export function pageOf(rows: Row[], i: number): { rows: Row[]; page: number; pag
   return { rows: rows.slice(page * PAGE_ROWS, page * PAGE_ROWS + PAGE_ROWS), page, pages };
 }
 
-/** A table of holdings into four columns (pctOnly: name, P/L %, today %). */
-function table(rows: Row[], pctOnly: boolean, fmt: (n: number) => string, empty: string, pf: (n: number) => string = pct): string[][] {
-  const pl = rows.map((r) => maybe(r.pnlPct, pf));
-  const day = rows.map((r) => maybe(r.dayPct, pf));
+/** A table of holdings: name, P/L %, today %, and a copied trader's cash %. Percentages only. */
+function table(rows: Row[], f: (n: number, signed?: boolean) => string, copies: boolean): string[][] {
   const names = ['Position', ...rows.map((r) => r.label)];
-  if (!rows.length) names.push(empty);
-  return pctOnly
-    ? [names, ['P/L %', ...pl], ['Today', ...day], []]
-    : [names, ['P/L', ...rows.map((r) => fmt(r.pnl))], ['P/L %', ...pl], ['Today', ...day]];
+  if (!rows.length) names.push('None');
+  return [
+    names,
+    ['P/L %', ...rows.map((r) => maybe(r.pnlPct, (n) => f(n)))],
+    ['Today', ...rows.map((r) => maybe(r.dayPct, (n) => f(n)))],
+    copies ? ['Cash', ...rows.map((r) => (r.copy ? maybe(r.cashPct, (n) => f(n, false)) : ''))] : [],
+  ];
 }
 
+/**
+ * Snapshot → widget strings. Percentages only: amounts are used to compute them and never shown.
+ */
 export function widgetPayload(s: Snapshot, opt: WidgetOptions): Payload {
   const t = s.totals;
   const time = clock(s.at, opt.tz);
@@ -91,18 +87,21 @@ export function widgetPayload(s: Snapshot, opt: WidgetOptions): Payload {
   const p = blank();
   const head = byName(CARD.boxes, 'head');
   const plText = `P/L ${maybe(t.openPct, pct)}`;
-  // % only: the account split by current value (cash vs holdings), adding up to 100%.
-  const cashShare = t.equity > 0 ? (t.cash / t.equity) * 100 : null;
-  const cashText = `Cash ${opt.pctOnly ? maybe(cashShare, (n) => pct(n, false)) : money(t.cash)}`;
-  const investedText = `Invested ${opt.pctOnly ? maybe(cashShare, (n) => pct(100 - n, false)) : money(t.invested)}`;
+  const share = (x: number) => maybe(t.equity > 0 ? (x / t.equity) * 100 : null, (n) => pct(n, false));
+  const cashText = `Cash ${share(t.cash)}`;
+  // TCash: the cash inside all copy portfolios, as a share of the account (only when you copy someone).
+  const tcashText = t.copies ? `TCash ${share(t.copyCash)}` : '';
 
-  // Card: P/L and cash, invested and time (the summary the Expanded header always had), then the
-  // largest holdings.
-  const line1 = fitParts([{ text: plText, prio: 9 }, { text: cashText, prio: 8 }], head.w);
-  const line2 = fitParts([{ text: investedText, prio: 9 }, { text: env, prio: 5 }, { text: time, prio: 8 }], head.w);
-  p.head = fitBox([line1, line2], head);
-  const card = table(s.rows.slice(0, CARD_ROWS), opt.pctOnly, (n) => moneyShort(n), 'None', pctShort);
-  (['cn', 'ca', 'cp', 'cd'] as const).forEach((k, i) => (p[k] = fitBox(card[i]!, byName(CARD.boxes, k))));
+  // Card: P/L and cash, then copy cash, where and when, then the largest holdings.
+  p.head = fitBox(
+    [
+      fitParts([{ text: plText, prio: 9 }, { text: cashText, prio: 8 }], head.w),
+      fitParts([{ text: tcashText, prio: 9 }, { text: env, prio: 5 }, { text: time, prio: 8 }], head.w),
+    ],
+    head,
+  );
+  const card = table(s.rows.slice(0, CARD_ROWS), pctShort, t.copies > 0);
+  (['cn', 'cp', 'cd', 'cc'] as const).forEach((k, i) => (p[k] = fitBox(card[i]!, byName(CARD.boxes, k))));
 
   // Expanded: every holding, a page at a time.
   const pg = pageOf(s.rows, opt.page ?? 0);
@@ -111,14 +110,14 @@ export function widgetPayload(s: Snapshot, opt: WidgetOptions): Payload {
       { text: env, prio: 7 },
       { text: plText, prio: 6 },
       { text: cashText, prio: 5 },
-      { text: investedText, prio: 4 },
+      { text: tcashText, prio: 4 },
       { text: pg.pages > 1 ? `${pg.page + 1}/${pg.pages}` : '', prio: 9 },
       { text: time, prio: 8 },
     ],
     byName(EXPANDED.boxes, 'xhead').w,
   );
-  const exp = table(pg.rows, opt.pctOnly, (n) => money(n, true), 'None');
-  (['xn', 'xa', 'xp', 'xd'] as const).forEach((k, i) => (p[k] = fitBox(exp[i]!, byName(EXPANDED.boxes, k))));
+  const exp = table(pg.rows, pct, t.copies > 0);
+  (['xn', 'xp', 'xd', 'xc'] as const).forEach((k, i) => (p[k] = fitBox(exp[i]!, byName(EXPANDED.boxes, k))));
   return p;
 }
 
@@ -148,15 +147,15 @@ export function errorPayload(env: Env, kind: ErrorKind, at: number, tz?: string)
 export function samplePayload(): Payload {
   const p: Payload = {
     head: 'Folio sample\nAdd keys in Folio',
-    cn: 'Position\nAAA\nBBB',
-    ca: 'P/L\n+$10\n-$5',
+    cn: 'Position\nAAA\n@copy',
     cp: 'P/L %\n+2.00%\n-1.00%',
     cd: 'Today\n+0.50%\n-0.25%',
+    cc: 'Cash\n\n12.0%',
     xhead: 'Folio · sample numbers',
-    xn: 'Position\nAAA\nBBB',
-    xa: 'P/L\n+$10.00\n-$5.00',
+    xn: 'Position\nAAA\n@copy',
     xp: 'P/L %\n+2.00%\n-1.00%',
     xd: 'Today\n+0.50%\n-0.25%',
+    xc: 'Cash\n\n12.00%',
   };
   for (const [k, v] of Object.entries(p)) if (utf8(v) > INITIAL_BYTES) throw new Error(`sample ${k} is over ${INITIAL_BYTES} bytes`);
   return p;

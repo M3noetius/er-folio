@@ -51,13 +51,13 @@ describe('POST /widget', () => {
     const r = await post('/widget', body());
     expect(r.status).toBe(200);
     expect(Object.keys(r.json).sort()).toEqual([...FIELDS].sort());
-    expect(r.json.head).toMatch(/^P\/L [+-][\d.]+% · Cash \$[\d,]+\nInvested \$[\d,]+ · Real · 15:30$/);
+    expect(r.json.head).toMatch(/^P\/L [+-][\d.]+% · Cash [\d.]+%\nTCash [\d.]+% · Real · 15:30$/);
     expect(r.headers.get('access-control-allow-origin')).toBe('*');
     expect(r.headers.get('cache-control')).toBe('no-store');
   });
 
-  it('% only', async () => {
-    const r = await post('/widget', body({ pct: '1' }));
+  it('never an amount of money, in any field', async () => {
+    const r = await post('/widget', body());
     for (const v of Object.values(r.json)) expect(String(v)).not.toContain('$');
   });
 
@@ -82,7 +82,7 @@ describe('POST /widget', () => {
     expect(r.status).toBe(200);
     expect(cardError(r.json)).toBe('Key rejected: check Folio');
     expect(r.json.xhead).toContain('Key rejected: check it in Folio settings');
-    expect(r.json.ca).toBe('');
+    expect(r.json.cp).toBe('');
   });
 
   it('eToro busy on a widget poll: 503 so the app keeps the last good numbers; the phone sees the line', async () => {
@@ -119,7 +119,7 @@ describe('read-only keys only', () => {
     const w = await post('/widget', body({ uk: 'write-key-00000000' }));
     expect(w.status).toBe(200);
     expect(cardError(w.json)).toBe('Key can trade: use a Read key');
-    expect(w.json.ca).toBe('');
+    expect(w.json.cp).toBe('');
     expect((await post('/test', body({ uk: 'write-key-00000000' }))).json).toEqual({ ok: false, error: 'Key can trade: use a Read-only key' });
     expect(pnlCalls()).toBe(n);
   });
@@ -151,7 +151,7 @@ describe('403s explained', () => {
 describe('POST /test and GET /health', () => {
   it('Test connection: display name and positions, never the keys', async () => {
     const r = await post('/test', body());
-    expect(r.json).toEqual({ ok: true, name: 'folio_sample', env: 'real', positions: 13, copyPositions: 2, currency: 'USD', access: 'read' });
+    expect(r.json).toEqual({ ok: true, name: 'folio_sample', env: 'real', positions: 13, copyPositions: 2, access: 'read' });
     expect((await post('/test', body({ uk: 'reject-key-0000000' }))).json).toEqual({ ok: false, error: 'Key rejected: check it in Folio settings (eToro 401 Unauthorized, account check)' });
   });
 

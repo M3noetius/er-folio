@@ -4,26 +4,35 @@ Your portfolio on the Even Realities G2 Dashboard, for eToro accounts. A read-on
 today's and open P/L, your biggest movers and your largest positions, in dollars and percent or in
 percent only. Folio shows numbers only. It isn't financial advice and can't trade.
 
-<p>
-  <img src="docs/sim/preview-amounts.jpg" alt="Card and Expanded previews with amounts" width="380" />
-  <img src="docs/sim/preview-pct-only.jpg" alt="Card and Expanded previews, % only" width="380" />
-</p>
+<p><img src="docs/sim/preview.jpg" alt="Card and Expanded previews: percentages only" width="520" /></p>
 
 *(Previews on the phone page, drawn from an invented account in `fixtures/`.)*
 
 ## What it shows
 
-**Card** (352×288, the default view): **P/L % · Cash**, then **Invested · Real/Demo · time**, then
-your 7 largest holdings as a table: name, P/L $, P/L % and today's change %.
+**Percentages only.** Folio never shows an amount of money: amounts are used to compute the
+percentages and are never sent to the glasses or the phone page.
 
-**Expanded** (576×288): the same summary in one line, then **every** holding as eToro's app groups
+**Card** (352×288, the default view):
+
+```
+P/L +9.15% · Cash 18.38%
+TCash 1.45% · Real · 14:05
+Position    P/L %    Today    Cash
+NVDA        +31.8%   +2.40%
+@Trader     +5.26%   +0.32%   15.4%
+…your 7 largest holdings
+```
+
+- **P/L**: open P/L in % of the total invested. **Cash**: the account's available cash in % of equity.
+- **TCash**: the cash inside all your copy portfolios together, in % of equity (shown when you copy someone).
+- **Cash column**: for each copied trader, the share of that copy portfolio held in cash.
+
+**Expanded** (576×288): the same header in one line, then **every** holding as eToro's app groups
 them: one row per instrument (all its positions together) and one row per copied trader (the copy
 portfolio as a whole, never its thousands of positions), counted the way eToro does (its positions,
 its cash and the trader's closed-position profit). 8 rows to a page; with more, the pages turn at
 each refresh ("1/3").
-
-**% only** hides every amount: P/L and today in %, and cash and invested as the split of your
-account by current value (they add up to 100%).
 
 Errors are one line ("Key rejected: check Folio"). When eToro is busy the widget keeps the last
 good numbers with their time.
@@ -82,8 +91,7 @@ current close rate. Today's P/L = `(P1 − P0) × units × direction × conversi
 rate for positions opened in the last 24 hours. If units don't reproduce eToro's own P/L (a
 leverage convention), the result is scaled to eToro's P/L. Today % = today ÷ (equity − today); a
 position's today % = its today P/L ÷ its exposure at the previous close (so a short gains when the
-price falls). The day's currency move of non-USD assets is not included. Amounts are USD, as eToro's
-API reports them.
+price falls). The day's currency move of non-USD assets is not included.
 
 ## Refresh interval, statelessly
 

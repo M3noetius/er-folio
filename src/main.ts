@@ -28,12 +28,11 @@ interface TestReply {
   env?: string;
   positions?: number;
   copyPositions?: number;
-  currency?: string;
 }
 
 let store: Store;
 let glasses: GlassesPage | null = null;
-const settings = { env: 'real', pct: '0', refresh: String(REFRESH.def), tz: 'UTC' };
+const settings = { env: 'real', refresh: String(REFRESH.def), tz: 'UTC' };
 
 function tzNow(): string {
   try {
@@ -102,7 +101,6 @@ async function saveKeys() {
   ukEl.value = '';
   if (!ok) return say('key-result', 'Could not save the keys on this phone. Try again.', 'bad');
   say('key-result', `${describe(r)}. Saved: close this page and the widget refreshes.`, 'ok');
-  showCurrency(r.currency);
   await refreshKeyState();
   await preview();
 }
@@ -120,16 +118,12 @@ async function testSaved() {
   say('key-result', 'Testing…');
   const r = await test(keys);
   say('key-result', r.ok ? describe(r) : (r.error ?? ERROR_LINES.bad), r.ok ? 'ok' : 'bad');
-  if (r.ok) showCurrency(r.currency);
 }
 
-function showCurrency(c?: string) {
-  if (c) $('currency').textContent = c;
-}
 
 async function saveSetting(key: keyof typeof settings, value: string) {
   settings[key] = value;
-  const storageKey = { env: STORAGE.env, pct: STORAGE.pct, refresh: STORAGE.refresh, tz: STORAGE.tz }[key];
+  const storageKey = { env: STORAGE.env, refresh: STORAGE.refresh, tz: STORAGE.tz }[key];
   const ok = await store.set(storageKey, value);
   say('settings-result', ok ? 'Saved. The widget picks it up at its next refresh.' : 'Could not save. Try again.', ok ? 'ok' : 'bad');
   if (key !== 'tz') await preview();
@@ -154,7 +148,7 @@ async function preview() {
     if (!keys) return draw(samplePayload(), 'Sample numbers: add your keys to see your portfolio.');
     $('preview-note').textContent = 'Loading…';
     const p = await post<Payload>('/widget', { ...keys, ...settings });
-    draw(p, `As the widget shows it now (${settings.pct === '1' ? '% only' : 'amounts and %'}).`);
+    draw(p, 'As the widget shows it now.');
     await glasses?.show(glassesText(p));
   } catch {
     $('preview-note').textContent = 'Folio server unreachable: preview not updated.';
@@ -189,7 +183,6 @@ function wire() {
       void saveSetting('env', b.dataset.env!);
     });
   }
-  $<HTMLInputElement>('pct').addEventListener('change', (e) => void saveSetting('pct', (e.target as HTMLInputElement).checked ? '1' : '0'));
   const r = $<HTMLInputElement>('refresh');
   r.addEventListener('input', () => ($('refresh-label').textContent = refreshLabel(Number(r.value))));
   r.addEventListener('change', () => void saveSetting('refresh', r.value));
@@ -202,20 +195,17 @@ async function init() {
   if (store.kind === 'browser') say('env-note', 'Running outside the Even app: settings stay in this browser.', 'muted');
   $('ips').textContent = OUTBOUND_IPS.length ? OUTBOUND_IPS.join(', ') : "Optional. Folio's relay addresses will be listed here.";
 
-  const [env, pct, refresh] = await Promise.all([store.get(STORAGE.env), store.get(STORAGE.pct), store.get(STORAGE.refresh)]);
+  const [env, refresh] = await Promise.all([store.get(STORAGE.env), store.get(STORAGE.refresh)]);
   settings.env = env === 'demo' ? 'demo' : 'real';
-  settings.pct = pct === '1' ? '1' : '0';
   const rs = Number(refresh);
   settings.refresh = String(Number.isFinite(rs) && rs >= REFRESH.min && rs <= REFRESH.max ? rs : REFRESH.def);
   // The widget's config needs these present; write the defaults once, and the phone's time zone.
   if (env !== settings.env) await store.set(STORAGE.env, settings.env);
-  if (pct !== settings.pct) await store.set(STORAGE.pct, settings.pct);
   if (refresh !== settings.refresh) await store.set(STORAGE.refresh, settings.refresh);
   settings.tz = tzNow();
   if ((await store.get(STORAGE.tz)) !== settings.tz) await store.set(STORAGE.tz, settings.tz);
 
   for (const o of document.querySelectorAll<HTMLButtonElement>('[data-env]')) o.setAttribute('aria-pressed', String(o.dataset.env === settings.env));
-  $<HTMLInputElement>('pct').checked = settings.pct === '1';
   $<HTMLInputElement>('refresh').value = settings.refresh;
   $('refresh-label').textContent = refreshLabel(Number(settings.refresh));
   wire();

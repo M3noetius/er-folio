@@ -37,7 +37,6 @@ export interface FolioOptions {
 interface Body {
   keys: Keys;
   env: Env;
-  pctOnly: boolean;
   refresh: number;
   tz: string | undefined;
   phone: boolean;
@@ -129,7 +128,6 @@ export function createFolio(opts: FolioOptions) {
       body: {
         keys: { publicKey: pk, userKey: uk },
         env,
-        pctOnly: j.pct === '1' || j.pct === true,
         refresh,
         tz: tz && tz.length <= 64 ? tz : undefined,
         phone: j.src === 'phone',
@@ -151,7 +149,7 @@ export function createFolio(opts: FolioOptions) {
     try {
       const snap = await loadSnapshot(new EtoroClient(b.keys, { fetch: opts.fetch }), b.env, now);
       // Expanded pages turn once per refresh interval (clock-based: no per-user state).
-      send(res, 200, widgetPayload(snap, { pctOnly: b.pctOnly, tz: b.tz, page: Math.floor(now() / (b.refresh * 1000)) }));
+      send(res, 200, widgetPayload(snap, { tz: b.tz, page: Math.floor(now() / (b.refresh * 1000)) }));
     } catch (e) {
       const kind = kindOf(e);
       if (kind === 'server') opts.onFault?.({ route: 'widget', error: e instanceof Error ? e.name : 'unknown' });

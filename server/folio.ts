@@ -1,6 +1,5 @@
 // One widget refresh or one connection test: eToro calls → numbers. Nothing here outlives the call.
 import { instrumentIds, parseAccount, parseMe, parseQuotes, countPositions, type Env, type Me, type Quote } from '../core/etoro.ts';
-import { currencyNote } from '../core/format.ts';
 import { buildSnapshot, type Snapshot } from '../core/portfolio.ts';
 import type { ErrorKind } from '../core/errors.ts';
 import { EtoroClient, EtoroError, PATHS, pnlPath } from './etoro-client.ts';
@@ -94,7 +93,6 @@ export interface TestResult {
   env: Env;
   positions: number;
   copyPositions: number;
-  currency: string;
   /** Always 'read': any other key is refused. */
   access: 'read';
 }
@@ -104,5 +102,5 @@ export async function testConnection(client: EtoroClient, env: Env): Promise<Tes
   const me = await requireReadOnly(client);
   const a = parseAccount(await readPortfolio(client, env));
   const { manual, copy } = countPositions(a);
-  return { ok: true, name: me.name, env, positions: manual + copy, copyPositions: copy, currency: currencyNote(a.currencyId), access: 'read' };
+  return { ok: true, name: me.name, env, positions: manual + copy, copyPositions: copy, access: 'read' };
 }

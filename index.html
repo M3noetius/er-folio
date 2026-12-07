@@ -9,7 +9,7 @@
     <main>
       <header>
         <h1>Folio</h1>
-        <p class="sub">Your portfolio on the G2 Dashboard, for eToro accounts.</p>
+        <p class="sub">Your portfolio on the G2 Dashboard, for eToro accounts. Percentages only: no amounts are ever shown.</p>
         <p class="note strong">Folio shows numbers only. It isn't financial advice and can't trade.</p>
         <p id="env-note" class="note"></p>
       </header>
@@ -51,17 +51,9 @@
             <button type="button" data-env="demo" aria-pressed="false">Demo</button>
           </div>
         </div>
-        <label class="setting toggle">
-          <span>% only <small>hide every amount</small></span>
-          <input id="pct" type="checkbox" />
-        </label>
         <div class="setting col">
           <span>Refresh every <strong id="refresh-label">2 min</strong></span>
           <input id="refresh" type="range" min="60" max="900" step="30" value="120" />
-        </div>
-        <div class="setting">
-          <span>Currency</span>
-          <span id="currency" class="muted">As your account reports it (shown after a test)</span>
         </div>
         <p id="settings-result" class="result" aria-live="polite"></p>
       </section>

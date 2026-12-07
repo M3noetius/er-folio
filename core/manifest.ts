@@ -11,7 +11,6 @@ export const STORAGE = {
   pk: 'folio.pk',
   uk: 'folio.uk',
   env: 'folio.env',
-  pct: 'folio.pct',
   refresh: 'folio.refresh',
   tz: 'folio.tz',
 } as const;
@@ -49,7 +48,6 @@ export function manifestJson(endpoint: string, appKey: string) {
       pk: fromStorage(STORAGE.pk, { required: true, pattern: KEY_PATTERN }),
       uk: fromStorage(STORAGE.uk, { required: true, pattern: KEY_PATTERN }),
       env: fromStorage(STORAGE.env, { required: true, enum: ['real', 'demo'] }),
-      pct: fromStorage(STORAGE.pct, { required: false, enum: ['0', '1'] }),
       refresh: fromStorage(STORAGE.refresh, { required: false, pattern: '^[0-9]{2,3}$' }),
       tz: fromStorage(STORAGE.tz, { required: false, maxLength: 64 }),
       ak: { type: 'string', source: { value: appKey }, required: true },
@@ -62,12 +60,12 @@ export function manifestJson(endpoint: string, appKey: string) {
       request: {
         method: 'POST',
         url: endpoint,
-        body: Object.fromEntries(['pk', 'uk', 'env', 'pct', 'refresh', 'tz', 'ak'].map((k) => [k, { from: `config.${k}` }])),
+        body: Object.fromEntries(['pk', 'uk', 'env', 'refresh', 'tz', 'ak'].map((k) => [k, { from: `config.${k}` }])),
       },
       responseMap: Object.fromEntries(FIELDS.map((f) => [f, `$.${f}`])),
     },
     defaultData: {
-      config: { pk: 'sample-key', uk: 'sample-key', env: 'real', pct: '0', refresh: String(REFRESH.def), tz: 'UTC', ak: appKey },
+      config: { pk: 'sample-key', uk: 'sample-key', env: 'real', refresh: String(REFRESH.def), tz: 'UTC', ak: appKey },
       response: samplePayload(),
     },
     bindings: Object.fromEntries(FIELDS.map((f) => [f, { from: `data.${f}` }])),
