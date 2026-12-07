@@ -90,7 +90,7 @@ async function saveKeys() {
   const ukEl = $<HTMLInputElement>('uk');
   const pk = pkEl.value.trim();
   const uk = ukEl.value.trim();
-  if (!KEY_RE.test(pk) || !KEY_RE.test(uk)) return say('key-result', 'Paste both keys (no spaces).', 'bad');
+  if (!KEY_RE.test(pk) || !KEY_RE.test(uk)) return say('key-result', 'Paste both keys, Public key and Private key (no spaces).', 'bad');
   say('key-result', 'Checking the key with eToro…');
   const r = await test({ pk, uk });
   if (!r.ok) {

@@ -86,6 +86,22 @@ export class EtoroError extends Error {
 
 const CODE_RE = /^[A-Za-z][A-Za-z0-9_.-]{0,40}$/;
 
+/** At most `max` bytes of a response body (error bodies only), then the rest is discarded unread. */
+async function readCapped(res: Response, max: number): Promise<string> {
+  const reader = res.body?.getReader();
+  if (!reader) return '';
+  const chunks: Uint8Array[] = [];
+  let n = 0;
+  while (n < max) {
+    const { done, value } = await reader.read();
+    if (done || !value) break;
+    chunks.push(value);
+    n += value.length;
+  }
+  await reader.cancel().catch(() => {});
+  return new TextDecoder().decode(Buffer.concat(chunks).subarray(0, max));
+}
+
 /** eToro's error identifier from an error body ({errorCode} or {error: {code}}), if it looks like one. */
 export function errorCode(body: string): string | null {
   try {
@@ -145,7 +161,7 @@ export class EtoroClient {
     if (!res.ok) {
       let code: string | null = null;
       try {
-        code = errorCode((await res.text()).slice(0, 2048));
+        code = errorCode(await readCapped(res, 2048));
       } catch {
         // unreadable body: no code
       }

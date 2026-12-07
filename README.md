@@ -33,6 +33,7 @@ phone: Even app  ──HTTPS POST {keys in the body}──▶  er-server /folio 
        (SDK local storage)                            in memory, one request          read endpoints only
 ```
 
+- **Keys:** eToro's key screen shows a *Public key* (the API's `x-api-key`) and a *Private key* (the API's User Key, `x-user-key`, shown once). Folio needs both.
 - **Your keys live only on your phone**, in the Even app's storage for Folio, because the widget
   refreshes while Folio is closed. The phone page never shows them again after saving.
 - **Why a relay at all:** eToro's API sends no CORS headers (browser pages can't call it, the phone
