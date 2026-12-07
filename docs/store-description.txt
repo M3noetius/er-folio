@@ -1,0 +1,9 @@
+Folio puts your portfolio on the G2 Dashboard as a widget, for eToro accounts.
+
+Card: equity, today's P/L and open P/L (in $ and %), and today's two biggest movers.
+Expanded: portfolio P/L %, cash and invested, and your 8 largest positions with P/L $, P/L % and today's change. Copy-trader portfolios show as their own rows.
+"% only" hides every amount.
+
+Read-only and private: Folio accepts only Read keys (it refuses keys with Write permission), never trades, and keeps nothing. Your keys stay on your phone; each refresh passes them through Folio's relay to eToro for that one request, with no storage, cache or logs. The source code is public.
+
+Folio shows numbers only. It isn't financial advice. Not affiliated with eToro.
