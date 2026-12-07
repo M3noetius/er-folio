@@ -141,7 +141,7 @@ describe('403s explained', () => {
 
   it('identity verification and IP allowlist refusals', async () => {
     expect((await post('/test', body({ uk: 'kyc-key-0000000000' }))).json.error).toBe('eToro needs identity verification for Real data (eToro 403 KycRequired, Real portfolio)');
-    expect((await post('/test', body({ uk: 'ipblock-key-000000' }))).json.error).toBe("eToro refused the key from Folio's relay: check the key's IP allowlist (eToro 403 Forbidden, account check)");
+    expect((await post('/test', body({ uk: 'ipblock-key-000000' }))).json.error).toBe("Key needs the User info (Read) permission, and no IP allowlist (eToro 403 Forbidden, account check)");
   });
 });
 

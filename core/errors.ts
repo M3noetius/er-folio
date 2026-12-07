@@ -5,8 +5,8 @@ export type ErrorKind = 'auth' | 'forbidden' | 'meForbidden' | 'isDemo' | 'isRea
 
 export const ERROR_LINES: Record<ErrorKind, string> = {
   auth: 'Key rejected: check it in Folio settings',
-  forbidden: 'Key not allowed here: check Real/Demo in Folio',
-  meForbidden: "eToro refused the key from Folio's relay: check the key's IP allowlist",
+  forbidden: 'Key needs Balance (Read) for this account: check Real/Demo',
+  meForbidden: 'Key needs the User info (Read) permission, and no IP allowlist',
   isDemo: 'This is a Demo key: set Account to Demo in Folio',
   isReal: 'This is a Real key: set Account to Real in Folio',
   kyc: 'eToro needs identity verification for Real data',

@@ -83,7 +83,14 @@
         <ol>
           <li>In eToro, open <b>Settings → Trading → API Key Management</b> and tap <b>Create New Key</b>.</li>
           <li>Environment: <b>Real</b> or <b>Demo</b>, the same as Folio's Account setting. Each key works for one.</li>
-          <li>Permissions: <b>Read</b>. Folio refuses any key with Write permission.</li>
+          <li>
+            Permissions, <b>Read</b> only:
+            <ul>
+              <li><b>User info</b>: Folio checks the key is read-only here first.</li>
+              <li><b>Balance</b> for <b>Real</b> (and <b>Demo</b> if you use a Demo key): your portfolio and P/L.</li>
+            </ul>
+            Nothing with Write: Folio refuses any key that can trade or move money.
+          </li>
           <li>Set an <b>expiry date</b>.</li>
           <li>IP allowlist: <span id="ips"></span></li>
           <li>Confirm with the code eToro sends. eToro shows a <b>Public key</b> and a <b>Private key</b>: paste the Public key in the first field and the Private key in the second. Copy the Private key right away: eToro shows it only once.</li>

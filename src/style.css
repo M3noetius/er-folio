@@ -240,3 +240,7 @@ footer {
   color: var(--muted);
   font-size: 12px;
 }
+ol ul {
+  padding-left: 18px;
+  margin: 4px 0;
+}

@@ -33,6 +33,7 @@ phone: Even app  ──HTTPS POST {keys in the body}──▶  er-server /folio 
        (SDK local storage)                            in memory, one request          read endpoints only
 ```
 
+- **Key permissions (Read only):** *User info* (for `/me`, the read-only check) and *Balance* for Real (and Demo if you use a Demo key) for the portfolio. Market data needs nothing extra.
 - **Keys:** eToro's key screen shows a *Public key* (the API's `x-api-key`) and a *Private key* (the API's User Key, `x-user-key`, shown once). Folio needs both.
 - **Your keys live only on your phone**, in the Even app's storage for Folio, because the widget
   refreshes while Folio is closed. The phone page never shows them again after saving.
