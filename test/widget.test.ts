@@ -6,7 +6,8 @@ import { money, moneyFull, pct } from '../core/format.ts';
 import { CARD, EXPANDED, FIELDS, INITIAL_BYTES, MAX_BYTES, type Box, type Payload } from '../core/layout.ts';
 import { buildSnapshot } from '../core/portfolio.ts';
 import { textPx } from '../core/textwidth.ts';
-import { errorPayload, fitLine, samplePayload, widgetPayload } from '../core/widget.ts';
+import { errorPayload, fitLine, moneyShort, pctShort, samplePayload, widgetPayload } from '../core/widget.ts';
+import { SHORT_LINES } from '../core/errors.ts';
 
 const fx = (f: string): unknown => JSON.parse(readFileSync(new URL(`../fixtures/${f}`, import.meta.url), 'utf8'));
 const NOW = Date.parse(readFileSync(new URL('../fixtures/NOW.txt', import.meta.url), 'utf8').trim());
@@ -65,55 +66,90 @@ describe('formatting', () => {
 });
 
 describe('widget payload', () => {
-  it('Card: environment, time, equity, today and open P/L ($ and %), two movers', () => {
+  const lines = (x: string | undefined) => (x ?? '').split('\n');
+
+  it('Card: P/L and cash, invested and time, then the 7 largest holdings (name, P/L $, P/L %, today %)', () => {
     const p = widgetPayload(snap, { pctOnly: false, tz: 'Europe/Athens' });
     expectFits(p);
-    expect(p.head).toBe(`Real · 17:30\n${moneyFull(snap.totals.equity)}`);
-    const [today, open, gap, m1, m2] = p.c1!.split('\n');
-    expect([today, open, gap]).toEqual(['Today', 'Open', '']);
-    expect(m1).toMatch(/^[▲▼] [A-Z]+$/);
-    expect(m2).toMatch(/^[▲▼] [A-Z@]+/);
-    expect(p.c2!.split('\n')[1]).toBe(money(snap.totals.unrealized, true));
-    expect(p.c3!.split('\n')[1]).toBe(pct(snap.totals.openPct!));
-    expect(p.status).toBe('');
+    expect(lines(p.head)).toEqual([`P/L ${pct(snap.totals.openPct!)} · Cash $3,800`, 'Invested $15,457 · Real · 17:30']);
+    const top = snap.rows.slice(0, 7);
+    expect(lines(p.cn)).toEqual(['Position', ...top.map((r) => fitLine(r.label, 100))]);
+    expect(lines(p.cn).some((l) => l.startsWith('@Invent') && l.endsWith('…'))).toBe(true);
+    expect(lines(p.ca)).toEqual(['P/L', ...top.map((r) => moneyShort(r.pnl))]);
+    expect(lines(p.cp)).toEqual(['P/L %', ...top.map((r) => pctShort(r.pnlPct!))]);
+    expect(lines(p.cd)).toEqual(['Today', ...top.map((r) => pctShort(r.dayPct!))]);
+    expect(lines(p.cp)).toContain('+31.8%');
+    // Columns never touch on the glasses: every value ends at least 4 px before the next column.
+    for (const [a, b] of [['cn', 'ca'], ['ca', 'cp'], ['cp', 'cd']] as const) {
+      const ba = CARD.boxes.find((x) => x.name === a)!;
+      const bb = CARD.boxes.find((x) => x.name === b)!;
+      for (const l of lines(p[a])) expect(ba.x + getTextWidth(l) + 4, `${a}: ${l}`).toBeLessThanOrEqual(bb.x);
+    }
+    expect(top.some((r) => r.copy)).toBe(true);
   });
 
-  it('Expanded: the 8 largest positions with P/L $, P/L % and today %, plus cash and invested', () => {
-    const p = widgetPayload(snap, { pctOnly: false, tz: 'UTC' });
-    expectFits(p);
-    expect(p.xn!.split('\n')).toEqual(['Position', ...snap.rows.slice(0, 8).map((r) => r.label)]);
-    expect(p.xa!.split('\n')[0]).toBe('P/L');
-    expect(p.xp!.split('\n')).toEqual(['P/L %', ...snap.rows.slice(0, 8).map((r) => pct(r.pnlPct!))]);
-    expect(p.xd!.split('\n')).toEqual(['Today', ...snap.rows.slice(0, 8).map((r) => pct(r.dayPct!))]);
-    expect(p.xhead).toContain('Cash $3,800');
-    expect(p.xhead).toContain('15:30');
+  it('Expanded: every holding (instruments and copied traders), 8 to a page, pages turning and wrapping', () => {
+    expect(snap.rows).toHaveLength(11);
+    const p0 = widgetPayload(snap, { pctOnly: false, tz: 'UTC', page: 0 });
+    const p1 = widgetPayload(snap, { pctOnly: false, tz: 'UTC', page: 1 });
+    const p2 = widgetPayload(snap, { pctOnly: false, tz: 'UTC', page: 2 });
+    for (const p of [p0, p1]) expectFits(p);
+    expect(p0.xhead).toBe(`Real · P/L ${pct(snap.totals.openPct!)} · Cash $3,800 · Invested $15,457 · 1/2 · 15:30`);
+    expect(p1.xhead).toContain('2/2');
+    expect(lines(p0.xn).slice(1)).toEqual(snap.rows.slice(0, 8).map((r) => r.label));
+    expect(lines(p1.xn).slice(1)).toEqual(snap.rows.slice(8).map((r) => r.label));
+    expect([...lines(p0.xn).slice(1), ...lines(p1.xn).slice(1)]).toEqual(snap.rows.map((r) => r.label));
+    expect(p2.xn).toBe(p0.xn);
+    expect(lines(p0.xa)).toEqual(['P/L', ...snap.rows.slice(0, 8).map((r) => money(r.pnl, true))]);
+    expect(lines(p1.xd)).toEqual(['Today', ...snap.rows.slice(8).map((r) => pct(r.dayPct!))]);
   });
 
-  it('% only hides every amount', () => {
+  it('% only hides every amount; cash and invested split the account by value (adding up to 100%)', () => {
     const p = widgetPayload(snap, { pctOnly: true, tz: 'UTC' });
     expectFits(p);
     for (const f of FIELDS) expect(p[f], f).not.toMatch(/\$/);
-    expect(p.head).toBe('Real · 15:30\n13 positions');
-    expect(p.c2!.split('\n')[1]).toBe(pct(snap.totals.openPct!));
-    expect(p.xa!.split('\n')[0]).toBe('P/L %');
-    expect(p.xp!.split('\n')[0]).toBe('Today');
-    expect(p.xd).toBe('');
+    const share = (snap.totals.cash / snap.totals.equity) * 100;
+    expect(lines(p.head)).toEqual([`P/L ${pct(snap.totals.openPct!)} · Cash ${pct(share, false)}`, `Invested ${pct(100 - share, false)} · Real · 15:30`]);
+    expect(lines(p.ca)[0]).toBe('P/L %');
+    expect(lines(p.cp)[0]).toBe('Today');
+    expect(p.cd).toBe('');
+    const cash = (snap.totals.cash / snap.totals.equity) * 100;
+    expect(p.xhead).toContain(`Cash ${pct(cash, false)} · Invested ${pct(100 - cash, false)}`);
+  });
+
+  it('% only: invested never shows over 100% when the holdings are down', () => {
+    // $11,000 invested, now worth $9,900, $100 cash: equity $10,000.
+    const down = buildSnapshot(parseAccount({ clientPortfolio: { credit: 100, positions: [{ positionID: 1, instrumentID: 1001, amount: 11000, units: 1, openRate: 1, unrealizedPnL: { pnL: -1100 } }] } }), 'real', new Map(), NOW);
+    expect(widgetPayload(down, { pctOnly: true, tz: 'UTC' }).xhead).toContain('Cash 1.00% · Invested 99.00%');
   });
 
   it('an empty account', () => {
     const empty = buildSnapshot(parseAccount({ clientPortfolio: { credit: 500, positions: [], mirrors: [] } }), 'demo', new Map(), NOW);
     const p = widgetPayload(empty, { pctOnly: false });
     expectFits(p);
-    expect(p.status).toBe('No open positions');
-    expect(p.head).toBe('Demo · 15:30\n$500.00');
+    expect(lines(p.cn)).toEqual(['Position', 'None']);
+    expect(lines(p.xn)).toEqual(['Position', 'None']);
+    expect(lines(p.head)[0]).toBe('P/L – · Cash $500.00');
+    expect(lines(p.head)[1]).toContain('Demo');
   });
 
-  it('error payload: one short line, nothing else', () => {
-    const p = errorPayload('real', 'Key rejected: check it in Folio settings', NOW, 'UTC');
+  it('errors: a short line on the Card, the full line on Expanded, nothing else', () => {
+    const p = errorPayload('real', 'meForbidden', NOW, 'UTC');
     expectFits(p);
-    expect(p.status!.replace(/\n/g, ' ')).toBe('Key rejected: check it in Folio settings');
-    expect(p.c1).toBe('');
-    expect(p.xhead).toContain('Key rejected');
+    expect(lines(p.head)).toEqual(['Real · 15:30', 'Key needs User info (Read)']);
+    expect(p.xhead).toContain('Key needs the User info (Read) permission');
+    expect(p.cn).toBe('');
+    for (const [k, v] of Object.entries(SHORT_LINES)) expect(getTextWidth(v), k).toBeLessThanOrEqual(336);
+  });
+
+  it('Card money: whole dollars, compact when large', () => {
+    expect(moneyShort(954.84)).toBe('+$955');
+    expect(moneyShort(-1234.5)).toBe('-$1,235');
+    expect(moneyShort(12345)).toBe('+$12.3k');
+    expect(moneyShort(0.2)).toBe('$0');
+    expect(pctShort(31.834)).toBe('+31.8%');
+    expect(pctShort(-2.4)).toBe('-2.40%');
+    expect(pctShort(-123.45)).toBe('-123.5%');
   });
 
   it('sample data: ≤ 32 bytes per container, clearly a sample', () => {

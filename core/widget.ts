@@ -1,9 +1,10 @@
 // Snapshot → the display-ready strings the Even app binds to the widget's containers. Everything
 // is fitted here (the app only binds): each line cut to its box width with the glasses' font
 // metrics, at most the box's lines, at most 512 bytes per container.
-import { clock, DASH, maybe, money, moneyFull, pct } from './format.ts';
-import { CARD, EXPANDED, FIELDS, INITIAL_BYTES, MAX_BYTES, type Box, type Payload } from './layout.ts';
-import { movers, type Snapshot } from './portfolio.ts';
+import { clock, groupInt, maybe, money, pct } from './format.ts';
+import { ERROR_LINES, SHORT_LINES, type ErrorKind } from './errors.ts';
+import { CARD, CARD_ROWS, EXPANDED, FIELDS, INITIAL_BYTES, MAX_BYTES, PAGE_ROWS, type Box, type Payload } from './layout.ts';
+import type { Row, Snapshot } from './portfolio.ts';
 import { textPx } from './textwidth.ts';
 import type { Env } from './etoro.ts';
 
@@ -12,6 +13,8 @@ export interface WidgetOptions {
   pctOnly: boolean;
   /** IANA time zone for "updated" times. */
   tz?: string;
+  /** Expanded page to show (wraps around); the server turns it at each refresh. */
+  page?: number;
 }
 
 const ELLIPSIS = '…';
@@ -50,98 +53,92 @@ function blank(): Payload {
   return Object.fromEntries(FIELDS.map((f) => [f, '']));
 }
 
+/** Whole dollars for the narrow Card columns: +$955 · -$1,235 · +$12.3k · +$1.2M. */
+export function moneyShort(n: number, signed = true): string {
+  const a = Math.abs(n);
+  const body = a >= 1e6 ? `${(a / 1e6).toFixed(1)}M` : a >= 1e4 ? `${(a / 1e3).toFixed(1)}k` : groupInt(a);
+  const sign = n <= -0.5 ? '-' : signed && n >= 0.5 ? '+' : '';
+  return `${sign}$${body}`;
+}
+
+/** Percent for the narrow Card columns: one decimal from 10% up (+31.8%), two below (+2.40%). */
+export function pctShort(n: number): string {
+  return Math.abs(n) >= 10 && Math.abs(n) < 100 ? `${n > 0 ? '+' : '-'}${Math.abs(n).toFixed(1)}%` : pct(n);
+}
+
+/** Number of Expanded pages for this snapshot, and the rows of page `i` (wrapping). */
+export function pageOf(rows: Row[], i: number): { rows: Row[]; page: number; pages: number } {
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE_ROWS));
+  const page = ((i % pages) + pages) % pages;
+  return { rows: rows.slice(page * PAGE_ROWS, page * PAGE_ROWS + PAGE_ROWS), page, pages };
+}
+
+/** A table of holdings into four columns (pctOnly: name, P/L %, today %). */
+function table(rows: Row[], pctOnly: boolean, fmt: (n: number) => string, empty: string, pf: (n: number) => string = pct): string[][] {
+  const pl = rows.map((r) => maybe(r.pnlPct, pf));
+  const day = rows.map((r) => maybe(r.dayPct, pf));
+  const names = ['Position', ...rows.map((r) => r.label)];
+  if (!rows.length) names.push(empty);
+  return pctOnly
+    ? [names, ['P/L %', ...pl], ['Today', ...day], []]
+    : [names, ['P/L', ...rows.map((r) => fmt(r.pnl))], ['P/L %', ...pl], ['Today', ...day]];
+}
+
 export function widgetPayload(s: Snapshot, opt: WidgetOptions): Payload {
   const t = s.totals;
   const time = clock(s.at, opt.tz);
+  const env = envLabel(s.env);
   const p = blank();
-  const approx = (x: string) => (t.todayPartial && x !== DASH ? `~${x}` : x);
+  const head = byName(CARD.boxes, 'head');
+  const plText = `P/L ${maybe(t.openPct, pct)}`;
+  // % only: the account split by current value (cash vs holdings), adding up to 100%.
+  const cashShare = t.equity > 0 ? (t.cash / t.equity) * 100 : null;
+  const cashText = `Cash ${opt.pctOnly ? maybe(cashShare, (n) => pct(n, false)) : money(t.cash)}`;
+  const investedText = `Invested ${opt.pctOnly ? maybe(cashShare, (n) => pct(100 - n, false)) : money(t.invested)}`;
 
-  // Card
-  const head = [`${envLabel(s.env)} · ${time}`, opt.pctOnly ? `${t.positions} position${t.positions === 1 ? '' : 's'}` : moneyFull(t.equity)];
-  const c1 = ['Today', 'Open'];
-  const c2: string[] = [];
-  const c3: string[] = [];
-  if (opt.pctOnly) {
-    c2.push(approx(maybe(t.todayPct, pct)), maybe(t.openPct, pct));
-  } else {
-    c2.push(approx(maybe(t.today, (n) => money(n, true))), money(t.unrealized, true));
-    c3.push(approx(maybe(t.todayPct, pct)), maybe(t.openPct, pct));
-  }
-  const mv = movers(s);
-  if (mv.length) {
-    c1.push('');
-    c2.push('');
-    c3.push('');
-    for (const r of mv) {
-      c1.push(`${r.day! > 0 ? '▲' : '▼'} ${r.label}`);
-      if (opt.pctOnly) c2.push(maybe(r.dayPct, pct));
-      else {
-        c2.push(money(r.day!, true));
-        c3.push(maybe(r.dayPct, pct));
-      }
-    }
-  }
-  p.head = fitBox(head, byName(CARD.boxes, 'head'));
-  p.c1 = fitBox(c1, byName(CARD.boxes, 'c1'));
-  p.c2 = fitBox(c2, byName(CARD.boxes, 'c2'));
-  p.c3 = fitBox(c3, byName(CARD.boxes, 'c3'));
-  p.status = t.positions === 0 ? fitBox(['No open positions'], byName(CARD.boxes, 'status')) : '';
+  // Card: P/L and cash, invested and time (the summary the Expanded header always had), then the
+  // largest holdings.
+  const line1 = fitParts([{ text: plText, prio: 9 }, { text: cashText, prio: 8 }], head.w);
+  const line2 = fitParts([{ text: investedText, prio: 9 }, { text: env, prio: 5 }, { text: time, prio: 8 }], head.w);
+  p.head = fitBox([line1, line2], head);
+  const card = table(s.rows.slice(0, CARD_ROWS), opt.pctOnly, (n) => moneyShort(n), 'None', pctShort);
+  (['cn', 'ca', 'cp', 'cd'] as const).forEach((k, i) => (p[k] = fitBox(card[i]!, byName(CARD.boxes, k))));
 
-  // Expanded
-  const share = (x: number) => (t.equity > 0 ? pct((x / t.equity) * 100, false) : DASH);
+  // Expanded: every holding, a page at a time.
+  const pg = pageOf(s.rows, opt.page ?? 0);
   p.xhead = fitParts(
     [
-      { text: envLabel(s.env), prio: 9 },
-      { text: `P/L ${maybe(t.openPct, pct)}`, prio: 5 },
-      { text: `Cash ${opt.pctOnly ? share(t.cash) : money(t.cash)}`, prio: 4 },
-      { text: `Invested ${opt.pctOnly ? share(t.invested) : money(t.invested)}`, prio: 3 },
+      { text: env, prio: 7 },
+      { text: plText, prio: 6 },
+      { text: cashText, prio: 5 },
+      { text: investedText, prio: 4 },
+      { text: pg.pages > 1 ? `${pg.page + 1}/${pg.pages}` : '', prio: 9 },
       { text: time, prio: 8 },
     ],
     byName(EXPANDED.boxes, 'xhead').w,
   );
-  const rows = s.rows.slice(0, 8);
-  const xn = ['Position', ...rows.map((r) => r.label)];
-  if (!rows.length) xn.push('No open positions');
-  const pl = rows.map((r) => maybe(r.pnlPct, pct));
-  const day = rows.map((r) => maybe(r.dayPct, pct));
-  const cols = opt.pctOnly
-    ? { xa: ['P/L %', ...pl], xp: ['Today', ...day], xd: [] as string[] }
-    : { xa: ['P/L', ...rows.map((r) => money(r.pnl, true))], xp: ['P/L %', ...pl], xd: ['Today', ...day] };
-  p.xn = fitBox(xn, byName(EXPANDED.boxes, 'xn'));
-  for (const k of ['xa', 'xp', 'xd'] as const) p[k] = fitBox(cols[k], byName(EXPANDED.boxes, k));
+  const exp = table(pg.rows, opt.pctOnly, (n) => money(n, true), 'None');
+  (['xn', 'xa', 'xp', 'xd'] as const).forEach((k, i) => (p[k] = fitBox(exp[i]!, byName(EXPANDED.boxes, k))));
   return p;
 }
 
-/** A failure with no numbers to show: the line in the status spots, the rest blank. */
-export function errorPayload(env: Env, line: string, at: number, tz?: string): Payload {
+/**
+ * A failure with no numbers to show. Card: where and when, then the short line. Expanded: the full
+ * line in its header. The rest blank.
+ */
+export function errorPayload(env: Env, kind: ErrorKind, at: number, tz?: string): Payload {
   const p = blank();
   const time = clock(at, tz);
-  p.head = fitBox([`${envLabel(env)} · ${time}`], byName(CARD.boxes, 'head'));
-  p.status = fitBox(wrap(line, byName(CARD.boxes, 'status').w), byName(CARD.boxes, 'status'));
+  p.head = fitBox([`${envLabel(env)} · ${time}`, SHORT_LINES[kind]], byName(CARD.boxes, 'head'));
   p.xhead = fitParts(
     [
-      { text: envLabel(env), prio: 9 },
-      { text: line, prio: 7 },
+      { text: envLabel(env), prio: 7 },
+      { text: ERROR_LINES[kind], prio: 10 },
       { text: time, prio: 8 },
     ],
     byName(EXPANDED.boxes, 'xhead').w,
   );
   return p;
-}
-
-function wrap(text: string, width: number): string[] {
-  const lines: string[] = [];
-  let cur = '';
-  for (const w of text.split(/\s+/).filter(Boolean)) {
-    const next = cur ? `${cur} ${w}` : w;
-    if (textPx(next) <= width || !cur) cur = next;
-    else {
-      lines.push(cur);
-      cur = w;
-    }
-  }
-  if (cur) lines.push(cur);
-  return lines;
 }
 
 /**
@@ -150,11 +147,11 @@ function wrap(text: string, width: number): string[] {
  */
 export function samplePayload(): Payload {
   const p: Payload = {
-    head: 'Folio · sample',
-    c1: 'Today\nOpen',
-    c2: '+$12.34\n+$123.45',
-    c3: '+0.12%\n+1.23%',
-    status: 'Add keys in Folio',
+    head: 'Folio sample\nAdd keys in Folio',
+    cn: 'Position\nAAA\nBBB',
+    ca: 'P/L\n+$10\n-$5',
+    cp: 'P/L %\n+2.00%\n-1.00%',
+    cd: 'Today\n+0.50%\n-0.25%',
     xhead: 'Folio · sample numbers',
     xn: 'Position\nAAA\nBBB',
     xa: 'P/L\n+$10.00\n-$5.00',

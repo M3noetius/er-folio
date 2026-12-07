@@ -42,6 +42,8 @@ async function post(path: string, body: unknown) {
   seen.push(text, JSON.stringify([...res.headers]));
   return { status: res.status, json: JSON.parse(text) as Record<string, unknown>, headers: res.headers };
 }
+/** The Card's error line: the second line of its head. */
+const cardError = (j: Record<string, unknown>) => String(j.head).split('\n')[1];
 const body = (o: Record<string, unknown> = {}) => ({ pk: PK, uk: UK, env: 'real', pct: '0', refresh: '60', tz: 'UTC', ak: APP_KEY, ...o });
 
 describe('POST /widget', () => {
@@ -49,7 +51,7 @@ describe('POST /widget', () => {
     const r = await post('/widget', body());
     expect(r.status).toBe(200);
     expect(Object.keys(r.json).sort()).toEqual([...FIELDS].sort());
-    expect(r.json.head).toMatch(/^Real · 15:30\n\$/);
+    expect(r.json.head).toMatch(/^P\/L [+-][\d.]+% · Cash \$[\d,]+\nInvested \$[\d,]+ · Real · 15:30$/);
     expect(r.headers.get('access-control-allow-origin')).toBe('*');
     expect(r.headers.get('cache-control')).toBe('no-store');
   });
@@ -78,8 +80,9 @@ describe('POST /widget', () => {
   it('a rejected key: 200 with the one-line error, no numbers', async () => {
     const r = await post('/widget', body({ uk: 'reject-key-0000000' }));
     expect(r.status).toBe(200);
-    expect(String(r.json.status).replace(/\n/g, ' ')).toBe('Key rejected: check it in Folio settings');
-    expect(r.json.c2).toBe('');
+    expect(cardError(r.json)).toBe('Key rejected: check Folio');
+    expect(r.json.xhead).toContain('Key rejected: check it in Folio settings');
+    expect(r.json.ca).toBe('');
   });
 
   it('eToro busy on a widget poll: 503 so the app keeps the last good numbers; the phone sees the line', async () => {
@@ -88,12 +91,12 @@ describe('POST /widget', () => {
     expect(w.headers.get('retry-after')).toBe('60');
     const p = await post('/widget', body({ uk: 'limit-key-0000000', src: 'phone' }));
     expect(p.status).toBe(200);
-    expect(String(p.json.status).replace(/\n/g, ' ')).toBe('eToro busy, retrying');
+    expect(cardError(p.json)).toBe('eToro busy, retrying');
   });
 
   it('wrong or missing app key, missing keys, junk bodies', async () => {
-    expect(String((await post('/widget', body({ ak: 'nope' }))).json.status).replace(/\n/g, ' ')).toBe('Update Folio to reconnect');
-    expect(String((await post('/widget', body({ uk: '' }))).json.status).replace(/\n/g, ' ')).toBe('Add your eToro keys in Folio settings');
+    expect(cardError((await post('/widget', body({ ak: 'nope' }))).json)).toBe('Update Folio to reconnect');
+    expect(cardError((await post('/widget', body({ uk: '' }))).json)).toBe('Add your keys in Folio');
     expect((await post('/widget', `{"pk":"${PK}","uk":"${UK}",`)).status).toBe(200);
     const big = await fetch(`${base}/widget`, { method: 'POST', body: 'x'.repeat(20_000) });
     expect(big.status).toBe(200);
@@ -115,8 +118,8 @@ describe('read-only keys only', () => {
     const n = pnlCalls();
     const w = await post('/widget', body({ uk: 'write-key-00000000' }));
     expect(w.status).toBe(200);
-    expect(String(w.json.status).replace(/\n/g, ' ')).toBe('Key can trade: use a Read-only key');
-    expect(w.json.c2).toBe('');
+    expect(cardError(w.json)).toBe('Key can trade: use a Read key');
+    expect(w.json.ca).toBe('');
     expect((await post('/test', body({ uk: 'write-key-00000000' }))).json).toEqual({ ok: false, error: 'Key can trade: use a Read-only key' });
     expect(pnlCalls()).toBe(n);
   });
@@ -124,7 +127,7 @@ describe('read-only keys only', () => {
   it('a key whose scopes /me does not list is refused too (fail closed)', async () => {
     const n = pnlCalls();
     const w = await post('/widget', body({ uk: 'noscope-key-0000000' }));
-    expect(String(w.json.status).replace(/\n/g, ' ')).toBe("Can't confirm the key is read-only");
+    expect(cardError(w.json)).toBe("Can't confirm key is read-only");
     expect((await post('/test', body({ uk: 'noscope-key-0000000' }))).json).toEqual({ ok: false, error: "Can't confirm the key is read-only" });
     expect(pnlCalls()).toBe(n);
   });
@@ -136,7 +139,7 @@ describe('403s explained', () => {
       ok: false,
       error: 'This is a Demo key: set Account to Demo in Folio (eToro 403 Forbidden, Real portfolio)',
     });
-    expect(String((await post('/widget', body({ uk: 'demo-key-000000000' }))).json.status).replace(/\n/g, ' ')).toBe('This is a Demo key: set Account to Demo in Folio');
+    expect(cardError((await post('/widget', body({ uk: 'demo-key-000000000' }))).json)).toBe('Demo key: set Account to Demo');
   });
 
   it('identity verification and IP allowlist refusals', async () => {

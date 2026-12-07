@@ -34,9 +34,9 @@ check((await mod.health()).configured === true, 'registry health() reports confi
 const pre = await fetch(`${base}/widget`, { method: 'OPTIONS' });
 check(pre.status === 204 && pre.headers.get('access-control-allow-origin') === '*', 'OPTIONS preflight 204 with CORS');
 const noApp = await post('/widget', { pk: 'aaaaaaaaaa', uk: 'bbbbbbbbbb', env: 'real', ak: 'wrong' });
-check(noApp.status === 200 && noApp.json.status.replace(/\n/g, ' ') === 'Update Folio to reconnect', 'wrong app key refused before any eToro call');
+check(noApp.status === 200 && noApp.json.head.split('\n')[1] === 'Update Folio to reconnect', 'wrong app key refused before any eToro call');
 const noKeys = await post('/widget', { env: 'real', ak: APP_KEY });
-check(noKeys.json.status.replace(/\n/g, ' ') === 'Add your eToro keys in Folio settings', 'missing keys → setup line');
+check(noKeys.json.head.split('\n')[1] === 'Add your keys in Folio', 'missing keys → setup line');
 const t = await post('/test', { env: 'real', ak: APP_KEY });
 check(t.json.ok === false, 'POST /folio/test without keys → ok:false');
 check(logs.length === 0, `nothing logged (${logs.length} lines)`);

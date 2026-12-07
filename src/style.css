@@ -226,7 +226,9 @@ input[type='checkbox'] {
   overflow: hidden;
   white-space: pre;
   color: #4dff7a;
-  font: 20px/28px -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  /* Close to the glasses font's widths (its digits are 12 px at size 20). */
+  font: 19px/28px -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  letter-spacing: -0.2px;
 }
 ol {
   padding-left: 20px;

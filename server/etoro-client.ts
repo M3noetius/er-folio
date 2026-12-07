@@ -121,7 +121,8 @@ export interface Keys {
   userKey: string;
 }
 
-const MAX_BYTES = 8 * 1024 * 1024;
+// Copy portfolios can hold thousands of positions: the pnl reply can run to several MB.
+const MAX_BYTES = 16 * 1024 * 1024;
 
 export class EtoroClient {
   readonly #keys: Keys;

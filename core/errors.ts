@@ -21,6 +21,25 @@ export const ERROR_LINES: Record<ErrorKind, string> = {
   server: 'Folio server not ready, retrying',
 };
 
+/** The widget's Card has one line of 336 px for an error: short forms of the lines above. */
+export const SHORT_LINES: Record<ErrorKind, string> = {
+  auth: 'Key rejected: check Folio',
+  forbidden: 'Key needs Balance (Read)',
+  meForbidden: 'Key needs User info (Read)',
+  isDemo: 'Demo key: set Account to Demo',
+  isReal: 'Real key: set Account to Real',
+  kyc: 'eToro needs an identity check',
+  write: 'Key can trade: use a Read key',
+  unverified: "Can't confirm key is read-only",
+  rate: 'eToro busy, retrying',
+  down: 'eToro busy, retrying',
+  network: 'eToro unreachable, retrying',
+  bad: 'Odd eToro reply, retrying',
+  setup: 'Add your keys in Folio',
+  app: 'Update Folio to reconnect',
+  server: 'Folio server not ready',
+};
+
 /** Transient: the widget keeps its last good numbers (and their time) and tries again. */
 export const TRANSIENT: ReadonlySet<ErrorKind> = new Set<ErrorKind>(['rate', 'down', 'network', 'bad', 'server']);
 

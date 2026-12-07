@@ -25,27 +25,27 @@ export interface View {
 const box = (id: number, name: string, x: number, y: number, w: number, lines: number): Box => ({ id, name, x, y, w, lines });
 
 /**
- * Card 352×288:
- *   head    Real · 14:05 / $12,345.67
- *   c1 c2 c3: Today / Open rows, a blank line, then today's two biggest movers
- *   status  an error line when there is one
+ * Card 352×288 (the default view): the holdings table.
+ *   head          $20,671.33 · Today +$111 +0.54%  /  Open +$1,415 +9.15% · Real 14:05
+ *   cn ca cp cd   a label line, then the 7 largest holdings: name, P/L $, P/L %, today %
  */
 export const CARD: View = {
   width: 352,
   height: 288,
   boxes: [
     box(1, 'head', 8, 4, 336, 2),
-    box(2, 'c1', 8, 64, 100, 5),
-    box(3, 'c2', 110, 64, 118, 5),
-    box(4, 'c3', 230, 64, 114, 5),
-    box(5, 'status', 8, 204, 336, 3),
+    box(2, 'cn', 8, 60, 100, 8),
+    box(3, 'ca', 110, 60, 78, 8),
+    box(4, 'cp', 192, 60, 76, 8),
+    box(5, 'cd', 272, 60, 72, 8),
   ],
 };
 
 /**
- * Expanded 576×288:
- *   xhead   Real · P/L +11.25% · Cash $1,234 · Invested $9,876 · 14:05
- *   xn xa xp xd: a label line, then the 8 largest positions (name, P/L, P/L %, today %)
+ * Expanded 576×288: every holding as eToro groups them (one row per instrument, one per copied
+ * trader), 8 to a page; more pages turn at each refresh.
+ *   xhead          Real · Cash $3,800 · Invested $15,457 · 1/3 · 14:05
+ *   xn xa xp xd    a label line, then 8 holdings: name, P/L $, P/L %, today %
  */
 export const EXPANDED: View = {
   width: 576,
@@ -58,6 +58,10 @@ export const EXPANDED: View = {
     box(5, 'xd', 426, 32, 142, 9),
   ],
 };
+
+/** Holdings rows per view (the label line takes one). */
+export const CARD_ROWS = 7;
+export const PAGE_ROWS = 8;
 
 export const VIEWS = { card: CARD, expanded: EXPANDED } as const;
 

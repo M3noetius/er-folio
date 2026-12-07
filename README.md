@@ -13,18 +13,20 @@ percent only. Folio shows numbers only. It isn't financial advice and can't trad
 
 ## What it shows
 
-**Card** (352×288): Real or Demo and the time of the numbers, equity, **Today** and **Open** P/L
-(each in $ and %), then today's two biggest movers (▲/▼, $ and %).
+**Card** (352×288, the default view): **P/L % · Cash**, then **Invested · Real/Demo · time**, then
+your 7 largest holdings as a table: name, P/L $, P/L % and today's change %.
 
-**Expanded** (576×288): portfolio P/L %, cash available and invested, then the 8 largest positions:
-P/L $, P/L % and today's change %. Positions in the same instrument are one row; each copy-trader
-portfolio is one row (`@trader`), counted the way eToro does (its positions, its cash and the
-trader's closed-position profit).
+**Expanded** (576×288): the same summary in one line, then **every** holding as eToro's app groups
+them: one row per instrument (all its positions together) and one row per copied trader (the copy
+portfolio as a whole, never its thousands of positions), counted the way eToro does (its positions,
+its cash and the trader's closed-position profit). 8 rows to a page; with more, the pages turn at
+each refresh ("1/3").
 
-**% only** hides every amount: P/L and today in %, cash and invested as shares of equity.
+**% only** hides every amount: P/L and today in %, and cash and invested as the split of your
+account by current value (they add up to 100%).
 
-Errors are one line ("Key rejected: check it in Folio settings"). When eToro is busy the widget
-keeps the last good numbers with their time.
+Errors are one line ("Key rejected: check Folio"). When eToro is busy the widget keeps the last
+good numbers with their time.
 
 ## Privacy and safety (the point of this design)
 

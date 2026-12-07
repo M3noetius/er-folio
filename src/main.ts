@@ -165,8 +165,9 @@ async function preview() {
 
 /** The glasses page (opened from the glasses menu): the Card's lines, then where the widget lives. */
 function glassesText(p: Payload): string {
-  const rows = (p.c1 ?? '').split('\n').map((l, i) => [l, (p.c2 ?? '').split('\n')[i] ?? '', (p.c3 ?? '').split('\n')[i] ?? ''].filter(Boolean).join('  '));
-  return [`Folio · ${p.head?.replace('\n', ' · ') ?? ''}`, '', ...rows, p.status ?? '', '', 'Add the Folio widget to your Dashboard.', 'Double tap to exit.'].join('\n').slice(0, 900);
+  const col = (k: string) => (p[k] ?? '').split('\n');
+  const rows = col('cn').map((n, i) => [n, col('ca')[i] ?? '', col('cp')[i] ?? '', col('cd')[i] ?? ''].filter(Boolean).join('  '));
+  return [`Folio · ${(p.head ?? '').replace('\n', ' · ')}`, '', ...rows, '', 'Add the Folio widget to your Dashboard.', 'Double tap to exit.'].join('\n').slice(0, 900);
 }
 
 function wire() {

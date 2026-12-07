@@ -150,7 +150,8 @@ export function createFolio(opts: FolioOptions) {
     }
     try {
       const snap = await loadSnapshot(new EtoroClient(b.keys, { fetch: opts.fetch }), b.env, now);
-      send(res, 200, widgetPayload(snap, { pctOnly: b.pctOnly, tz: b.tz }));
+      // Expanded pages turn once per refresh interval (clock-based: no per-user state).
+      send(res, 200, widgetPayload(snap, { pctOnly: b.pctOnly, tz: b.tz, page: Math.floor(now() / (b.refresh * 1000)) }));
     } catch (e) {
       const kind = kindOf(e);
       if (kind === 'server') opts.onFault?.({ route: 'widget', error: e instanceof Error ? e.name : 'unknown' });
@@ -164,7 +165,7 @@ export function createFolio(opts: FolioOptions) {
    */
   function failWidget(res: ServerResponse, kind: ErrorKind, env: Env, phone: boolean, tz: string | undefined): void {
     if (TRANSIENT.has(kind) && !phone) return send(res, 503, { error: ERROR_LINES[kind] }, { 'retry-after': String(POLL_S) });
-    send(res, 200, errorPayload(env, ERROR_LINES[kind], now(), tz));
+    send(res, 200, errorPayload(env, kind, now(), tz));
   }
 
   async function test(req: IncomingMessage, res: ServerResponse): Promise<void> {
