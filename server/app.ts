@@ -17,7 +17,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { ERROR_LINES, TRANSIENT, type ErrorKind } from '../core/errors.ts';
 import { BadResponse, ENVS, type Env } from '../core/etoro.ts';
-import { POLL_S, REFRESH } from '../core/manifest.ts';
+import { POLL_S } from '../core/manifest.ts';
 import { errorPayload, widgetPayload } from '../core/widget.ts';
 import { EtoroClient, EtoroError, PATHS, type FetchLike, type Keys } from './etoro-client.ts';
 import { KeyRefused, loadSnapshot, testConnection } from './folio.ts';
@@ -37,7 +37,6 @@ export interface FolioOptions {
 interface Body {
   keys: Keys;
   env: Env;
-  refresh: number;
   tz: string | undefined;
   phone: boolean;
 }
@@ -86,16 +85,6 @@ async function readBody(req: IncomingMessage): Promise<string | null> {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-/**
- * The user's refresh interval without keeping any state: the Even app polls every 60 s, and the
- * server fetches only in the first minute of each `refresh`-long window of the clock (other polls get
- * 429, so the app keeps what it shows). 60 s means every poll.
- */
-export function inRefreshWindow(nowMs: number, refresh: number): boolean {
-  if (refresh <= POLL_S) return true;
-  return Math.floor(nowMs / 1000) % refresh < POLL_S + 5;
-}
-
 export function createFolio(opts: FolioOptions) {
   const now = opts.now ?? Date.now;
   const want = /^[0-9a-f]{64}$/i.test(opts.appKeySha256 ?? '') ? Buffer.from(opts.appKeySha256!, 'hex') : null;
@@ -116,19 +105,18 @@ export function createFolio(opts: FolioOptions) {
       return { ok: false, kind: 'setup', env: 'real' }; // the parse error is dropped: it quotes the body
     }
     const env: Env = ENVS.includes(j.env as Env) ? (j.env as Env) : 'real';
-    if (!appKeyOk(j.ak)) return { ok: false, kind: 'app', env };
+    // The widget sends the app key two ways (a fixed config value, and SDK local storage written by
+    // the phone page), in case the Even app passes only one of them.
+    if (!appKeyOk(j.ak) && !appKeyOk(j.ak2)) return { ok: false, kind: 'app', env };
     const pk = str(j.pk)?.trim() ?? '';
     const uk = str(j.uk)?.trim() ?? '';
     if (!KEY_RE.test(pk) || !KEY_RE.test(uk)) return { ok: false, kind: 'setup', env };
-    const r = Number(str(j.refresh) ?? j.refresh);
-    const refresh = Number.isFinite(r) ? Math.min(REFRESH.max, Math.max(REFRESH.min, Math.round(r))) : REFRESH.def;
     const tz = str(j.tz);
     return {
       ok: true,
       body: {
         keys: { publicKey: pk, userKey: uk },
         env,
-        refresh,
         tz: tz && tz.length <= 64 ? tz : undefined,
         phone: j.src === 'phone',
       },
@@ -143,13 +131,10 @@ export function createFolio(opts: FolioOptions) {
     if (!configured) return failWidget(res, 'server', 'real', false, undefined);
     if (!p.ok) return failWidget(res, p.kind, p.env, true, undefined);
     const b = p.body;
-    if (!b.phone && !inRefreshWindow(now(), b.refresh)) {
-      return send(res, 429, { wait: true }, { 'retry-after': String(POLL_S) });
-    }
     try {
       const snap = await loadSnapshot(new EtoroClient(b.keys, { fetch: opts.fetch }), b.env, now);
-      // Expanded pages turn once per refresh interval (clock-based: no per-user state).
-      send(res, 200, widgetPayload(snap, { tz: b.tz, page: Math.floor(now() / (b.refresh * 1000)) }));
+      // Expanded pages turn once a minute, with the Even app's polls (clock-based: no per-user state).
+      send(res, 200, widgetPayload(snap, { tz: b.tz, page: Math.floor(now() / (POLL_S * 1000)) }));
     } catch (e) {
       const kind = kindOf(e);
       if (kind === 'server') opts.onFault?.({ route: 'widget', error: e instanceof Error ? e.name : 'unknown' });

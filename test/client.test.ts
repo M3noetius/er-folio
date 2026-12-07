@@ -1,7 +1,7 @@
 // Read-only by construction: any non-allowlisted path or non-GET method fails here.
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { ALLOWED, assertAllowed, EtoroClient, ETORO_ORIGIN, guardedFetch, ReadOnlyViolation, type FetchLike } from '../server/etoro-client.ts';
+import { ALLOWED, assertAllowed, BIG_BYTES, EtoroClient, ETORO_ORIGIN, guardedFetch, ReadOnlyViolation, withBigSlot, type FetchLike } from '../server/etoro-client.ts';
 import { fakeEtoro } from '../server/fake-etoro.ts';
 import { loadSnapshot, testConnection } from '../server/folio.ts';
 
@@ -68,6 +68,33 @@ describe('endpoint allowlist', () => {
       expect(call.url).not.toContain(keys.userKey);
       expect(call.url).not.toContain(keys.publicKey);
     }
+  });
+});
+
+describe('large replies (memory on the shared host)', () => {
+  it('only one large reply is read and parsed at a time', async () => {
+    let active = 0;
+    let peak = 0;
+    const task = () =>
+      withBigSlot(async () => {
+        active++;
+        peak = Math.max(peak, active);
+        await new Promise((r) => setTimeout(r, 5));
+        active--;
+      });
+    await Promise.all([task(), task(), task(), task()]);
+    expect(peak).toBe(1);
+  });
+
+  it('a large reply is reduced inside the slot; small ones skip it', async () => {
+    const big = JSON.stringify({ items: Array.from({ length: 30_000 }, (_, i) => ({ instrumentId: i, internalSymbolFull: `S${i}`, dailyPriceChange: 1 })) });
+    expect(big.length).toBeGreaterThan(BIG_BYTES);
+    const fetchBig: FetchLike = async () => new Response(big, { status: 200 });
+    const c = new EtoroClient(keys, { fetch: fetchBig });
+    const n = await c.get('/api/v1/market-data/search', {}, (j) => (j as { items: unknown[] }).items.length);
+    expect(n).toBe(30_000);
+    const fetchSmall: FetchLike = async () => new Response('{"a":1}', { status: 200, headers: { 'content-length': '7' } });
+    expect(await new EtoroClient(keys, { fetch: fetchSmall }).get('/api/v1/me')).toEqual({ a: 1 });
   });
 });
 

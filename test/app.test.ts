@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { createFolio, inRefreshWindow } from '../server/app.ts';
+import { createFolio } from '../server/app.ts';
 import { fakeEtoro, FIXTURE_NOW } from '../server/fake-etoro.ts';
 import { redact, EtoroError } from '../server/etoro-client.ts';
 import { FIELDS } from '../core/layout.ts';
@@ -44,7 +44,7 @@ async function post(path: string, body: unknown) {
 }
 /** The Card's error line: the second line of its head. */
 const cardError = (j: Record<string, unknown>) => String(j.head).split('\n')[1];
-const body = (o: Record<string, unknown> = {}) => ({ pk: PK, uk: UK, env: 'real', pct: '0', refresh: '60', tz: 'UTC', ak: APP_KEY, ...o });
+const body = (o: Record<string, unknown> = {}) => ({ pk: PK, uk: UK, env: 'real', tz: 'UTC', ak: APP_KEY, ...o });
 
 describe('POST /widget', () => {
   it('returns display-ready strings for every container', async () => {
@@ -61,20 +61,21 @@ describe('POST /widget', () => {
     for (const v of Object.values(r.json)) expect(String(v)).not.toContain('$');
   });
 
-  it('the refresh interval, statelessly: polls outside the window get 429 (the app keeps what it shows)', async () => {
-    expect(inRefreshWindow(0, 120)).toBe(true);
-    expect(inRefreshWindow(64_000, 120)).toBe(true);
-    expect(inRefreshWindow(65_000, 120)).toBe(false);
-    expect(inRefreshWindow(119_000, 120)).toBe(false);
-    expect(inRefreshWindow(12_345_000, 60)).toBe(true);
-    clock = Math.floor(FIXTURE_NOW / 120_000) * 120_000 + 90_000;
-    const before = fake.calls.length;
-    const r = await post('/widget', body({ refresh: '120' }));
-    expect(r.status).toBe(429);
-    expect(fake.calls.length).toBe(before);
-    // The phone page's previews always fetch.
-    expect((await post('/widget', body({ refresh: '120', src: 'phone' }))).status).toBe(200);
+  it('every widget poll gets fresh numbers: never a 429 the Even app could show as not connected', async () => {
+    for (const offset of [0, 30_000, 65_000, 90_000, 119_000]) {
+      clock = FIXTURE_NOW + offset;
+      const r = await post('/widget', body());
+      expect(r.status, `+${offset} ms`).toBe(200);
+      expect(String(r.json.cn)).toContain('Position');
+    }
     clock = FIXTURE_NOW;
+  });
+
+  it('the app key works from either widget field (fixed value or local storage)', async () => {
+    const { ak: _drop, ...noAk } = body();
+    expect((await post('/widget', { ...noAk, ak2: APP_KEY })).status).toBe(200);
+    expect(cardError((await post('/widget', { ...noAk, ak2: APP_KEY })).json)).not.toBe('Update Folio to reconnect');
+    expect(cardError((await post('/widget', { ...noAk, ak: 'wrong', ak2: 'wrong' })).json)).toBe('Update Folio to reconnect');
   });
 
   it('a rejected key: 200 with the one-line error, no numbers', async () => {

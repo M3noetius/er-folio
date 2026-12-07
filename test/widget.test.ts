@@ -80,7 +80,8 @@ describe('widget payload (percentages only)', () => {
     const p = widgetPayload(snap, { tz: 'Europe/Athens' });
     expectFits(p);
     expectNoAmounts(p);
-    expect(lines(p.head)).toEqual([`P/L ${pct(snap.totals.openPct!)} · Cash 18.38%`, 'TCash 1.45% · Real · 17:30']);
+    // TCash: total cash, the account's 3,800 plus the copy's 300, of 20,671.33 equity.
+    expect(lines(p.head)).toEqual([`P/L ${pct(snap.totals.openPct!)} · Cash 18.38%`, 'TCash 19.83% · Real · 17:30']);
     const top = snap.rows.slice(0, 7);
     expect(lines(p.cn)).toEqual(['Position', ...top.map((r) => fitLine(r.label, 100))]);
     expect(lines(p.cp)).toEqual(['P/L %', ...top.map((r) => pctShort(r.pnlPct!))]);
@@ -107,7 +108,7 @@ describe('widget payload (percentages only)', () => {
       expectFits(p);
       expectNoAmounts(p);
     }
-    expect(p0.xhead).toBe(`Real · P/L ${pct(snap.totals.openPct!)} · Cash 18.38% · TCash 1.45% · 1/2 · 15:30`);
+    expect(p0.xhead).toBe(`Real · P/L ${pct(snap.totals.openPct!)} · Cash 18.38% · TCash 19.83% · 1/2 · 15:30`);
     expect(p1.xhead).toContain('2/2');
     expect([...lines(p0.xn).slice(1), ...lines(p1.xn).slice(1)]).toEqual(snap.rows.map((r) => r.label));
     expect(p2.xn).toBe(p0.xn);

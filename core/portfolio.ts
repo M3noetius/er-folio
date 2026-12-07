@@ -112,7 +112,7 @@ export interface Totals {
   copyPositions: number;
   /** Copied traders (copy portfolios). */
   copies: number;
-  /** Cash held inside all copy portfolios (their available amount): "TCash". */
+  /** Cash held inside all copy portfolios (their available amount). TCash = cash + copyCash. */
   copyCash: number;
 }
 

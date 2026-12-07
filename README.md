@@ -17,7 +17,7 @@ percentages and are never sent to the glasses or the phone page.
 
 ```
 P/L +9.15% · Cash 18.38%
-TCash 1.45% · Real · 14:05
+TCash 19.83% · Real · 14:05
 Position    P/L %    Today    Cash
 NVDA        +31.8%   +2.40%
 @Trader     +5.26%   +0.32%   15.4%
@@ -25,7 +25,7 @@ NVDA        +31.8%   +2.40%
 ```
 
 - **P/L**: open P/L in % of the total invested. **Cash**: the account's available cash in % of equity.
-- **TCash**: the cash inside all your copy portfolios together, in % of equity (shown when you copy someone).
+- **TCash**: your total cash, the account's own plus the cash inside every copy portfolio, in % of equity (shown when you copy someone).
 - **Cash column**: for each copied trader, the share of that copy portfolio held in cash.
 
 **Expanded** (576×288): the same header in one line, then **every** holding as eToro's app groups
@@ -93,12 +93,12 @@ leverage convention), the result is scaled to eToro's P/L. Today % = today ÷ (e
 position's today % = its today P/L ÷ its exposure at the previous close (so a short gains when the
 price falls). The day's currency move of non-USD assets is not included.
 
-## Refresh interval, statelessly
+## Refresh
 
-The Even app polls the widget every 60 s (the minimum). With a longer interval (phone setting,
-60–900 s, default 2 min), the relay fetches only in the first minute of each interval of the clock
-and answers other polls 429, so the app keeps what it shows: no per-user timers on the server.
-Changes on the phone page show up at the next fetch.
+The Even app polls the widget every 60 s (the minimum), and every poll gets fresh numbers (about
+three eToro calls a minute, well inside eToro's limits). Expanded pages turn with the polls, once a
+minute. Large eToro replies (copy portfolios with thousands of positions) are read and parsed one at
+a time on the shared host and reduced at once to the few fields Folio uses.
 
 ## Development
 

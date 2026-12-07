@@ -123,6 +123,27 @@ export interface Keys {
 
 // Copy portfolios can hold thousands of positions: the pnl reply can run to several MB.
 const MAX_BYTES = 16 * 1024 * 1024;
+/** Replies above this (or of unknown length) are read and parsed one at a time, host-wide. */
+export const BIG_BYTES = 1024 * 1024;
+
+let bigBusy = false;
+const bigWaiting: (() => void)[] = [];
+
+/**
+ * Runs `fn` while holding the one slot for large replies. er-server is one 512 MB process shared by
+ * every app: a 16 MB reply parses into a far larger object tree, so only one may be in memory at a
+ * time. Process-wide, holds no user data.
+ */
+export async function withBigSlot<T>(fn: () => Promise<T>): Promise<T> {
+  while (bigBusy) await new Promise<void>((r) => bigWaiting.push(r));
+  bigBusy = true;
+  try {
+    return await fn();
+  } finally {
+    bigBusy = false;
+    bigWaiting.shift()?.();
+  }
+}
 
 export class EtoroClient {
   readonly #keys: Keys;
@@ -135,8 +156,12 @@ export class EtoroClient {
     this.#timeoutMs = opts.timeoutMs ?? 10_000;
   }
 
-  /** GET an allowlisted path → parsed JSON. Throws EtoroError (or ReadOnlyViolation). */
-  async get(path: string, query: Record<string, string> = {}): Promise<unknown> {
+  /**
+   * GET an allowlisted path → parsed JSON, or `reduce(json)` when given: a large reply is reduced
+   * inside the one big-reply slot, so its raw object tree never outlives it. Throws EtoroError (or
+   * ReadOnlyViolation).
+   */
+  async get<T = unknown>(path: string, query: Record<string, string> = {}, reduce?: (json: unknown) => T): Promise<T> {
     const u = new URL(path, ETORO_ORIGIN);
     for (const [k, v] of Object.entries(query)) u.searchParams.set(k, v);
     const url = u.toString();
@@ -168,18 +193,24 @@ export class EtoroClient {
       }
       throw new EtoroError(kindForStatus(res.status), res.status, path, code);
     }
-    const len = Number(res.headers.get('content-length') ?? 0);
+    const declared = res.headers.get('content-length');
+    const len = declared === null ? NaN : Number(declared);
     if (len > MAX_BYTES) {
       await res.body?.cancel().catch(() => {});
       throw new EtoroError('bad', res.status);
     }
-    const text = await res.text();
-    if (text.length > MAX_BYTES) throw new EtoroError('bad', res.status);
-    try {
-      return JSON.parse(text) as unknown;
-    } catch {
-      throw new EtoroError('bad', res.status);
-    }
+    const read = async (): Promise<T> => {
+      const text = await res.text();
+      if (text.length > MAX_BYTES) throw new EtoroError('bad', res.status);
+      let json: unknown;
+      try {
+        json = JSON.parse(text) as unknown;
+      } catch {
+        throw new EtoroError('bad', res.status);
+      }
+      return reduce ? reduce(json) : (json as T);
+    };
+    return Number.isFinite(len) && len <= BIG_BYTES ? read() : withBigSlot(read);
   }
 }
 

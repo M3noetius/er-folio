@@ -3,7 +3,7 @@
 // (the widget reads them from there to refresh while Folio is closed) and are never put back into
 // the page: the fields stay empty once saved.
 import { ERROR_LINES } from '../core/errors.ts';
-import { REFRESH, STORAGE } from '../core/manifest.ts';
+import { STORAGE } from '../core/manifest.ts';
 import { CARD, EXPANDED, type Payload } from '../core/layout.ts';
 import { samplePayload } from '../core/widget.ts';
 import { GlassesPage } from './glasses.ts';
@@ -32,7 +32,7 @@ interface TestReply {
 
 let store: Store;
 let glasses: GlassesPage | null = null;
-const settings = { env: 'real', refresh: String(REFRESH.def), tz: 'UTC' };
+const settings = { env: 'real', tz: 'UTC' };
 
 function tzNow(): string {
   try {
@@ -123,15 +123,12 @@ async function testSaved() {
 
 async function saveSetting(key: keyof typeof settings, value: string) {
   settings[key] = value;
-  const storageKey = { env: STORAGE.env, refresh: STORAGE.refresh, tz: STORAGE.tz }[key];
+  const storageKey = { env: STORAGE.env, tz: STORAGE.tz }[key];
   const ok = await store.set(storageKey, value);
-  say('settings-result', ok ? 'Saved. The widget picks it up at its next refresh.' : 'Could not save. Try again.', ok ? 'ok' : 'bad');
+  say('settings-result', ok ? 'Saved. The widget picks it up within a minute.' : 'Could not save. Try again.', ok ? 'ok' : 'bad');
   if (key !== 'tz') await preview();
 }
 
-function refreshLabel(s: number): string {
-  return s < 60 ? `${s} s` : s % 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s / 60} min`;
-}
 
 function draw(p: Payload, note: string) {
   renderView($('card'), CARD, p);
@@ -183,9 +180,6 @@ function wire() {
       void saveSetting('env', b.dataset.env!);
     });
   }
-  const r = $<HTMLInputElement>('refresh');
-  r.addEventListener('input', () => ($('refresh-label').textContent = refreshLabel(Number(r.value))));
-  r.addEventListener('change', () => void saveSetting('refresh', r.value));
 }
 
 async function init() {
@@ -195,19 +189,16 @@ async function init() {
   if (store.kind === 'browser') say('env-note', 'Running outside the Even app: settings stay in this browser.', 'muted');
   $('ips').textContent = OUTBOUND_IPS.length ? OUTBOUND_IPS.join(', ') : "Optional. Folio's relay addresses will be listed here.";
 
-  const [env, refresh] = await Promise.all([store.get(STORAGE.env), store.get(STORAGE.refresh)]);
+  const [env, ak] = await Promise.all([store.get(STORAGE.env), store.get(STORAGE.ak)]);
   settings.env = env === 'demo' ? 'demo' : 'real';
-  const rs = Number(refresh);
-  settings.refresh = String(Number.isFinite(rs) && rs >= REFRESH.min && rs <= REFRESH.max ? rs : REFRESH.def);
   // The widget's config needs these present; write the defaults once, and the phone's time zone.
   if (env !== settings.env) await store.set(STORAGE.env, settings.env);
-  if (refresh !== settings.refresh) await store.set(STORAGE.refresh, settings.refresh);
+  // The widget sends this app key with each refresh (see core/manifest.ts).
+  if (ak !== __FOLIO_APP_KEY__) await store.set(STORAGE.ak, __FOLIO_APP_KEY__);
   settings.tz = tzNow();
   if ((await store.get(STORAGE.tz)) !== settings.tz) await store.set(STORAGE.tz, settings.tz);
 
   for (const o of document.querySelectorAll<HTMLButtonElement>('[data-env]')) o.setAttribute('aria-pressed', String(o.dataset.env === settings.env));
-  $<HTMLInputElement>('refresh').value = settings.refresh;
-  $('refresh-label').textContent = refreshLabel(Number(settings.refresh));
   wire();
   await refreshKeyState();
 

@@ -89,8 +89,9 @@ export function widgetPayload(s: Snapshot, opt: WidgetOptions): Payload {
   const plText = `P/L ${maybe(t.openPct, pct)}`;
   const share = (x: number) => maybe(t.equity > 0 ? (x / t.equity) * 100 : null, (n) => pct(n, false));
   const cashText = `Cash ${share(t.cash)}`;
-  // TCash: the cash inside all copy portfolios, as a share of the account (only when you copy someone).
-  const tcashText = t.copies ? `TCash ${share(t.copyCash)}` : '';
+  // TCash: total cash, the account's own plus the cash inside every copy portfolio (only when you
+  // copy someone; otherwise it would equal Cash).
+  const tcashText = t.copies ? `TCash ${share(t.cash + t.copyCash)}` : '';
 
   // Card: P/L and cash, then copy cash, where and when, then the largest holdings.
   p.head = fitBox(

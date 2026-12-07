@@ -1,5 +1,5 @@
 // One widget refresh or one connection test: eToro calls → numbers. Nothing here outlives the call.
-import { instrumentIds, parseAccount, parseMe, parseQuotes, countPositions, type Env, type Me, type Quote } from '../core/etoro.ts';
+import { instrumentIds, parseAccount, parseMe, parseQuotes, countPositions, type Account, type Env, type Me, type Quote } from '../core/etoro.ts';
 import { buildSnapshot, type Snapshot } from '../core/portfolio.ts';
 import type { ErrorKind } from '../core/errors.ts';
 import { EtoroClient, EtoroError, PATHS, pnlPath } from './etoro-client.ts';
@@ -37,15 +37,15 @@ export async function requireReadOnly(client: EtoroClient): Promise<Me> {
  * The portfolio for `env`. On a 403, say why when we can: identity verification (eToro's code), or
  * a key made for the other environment (its pnl reads fine: one more GET, only on this error).
  */
-export async function readPortfolio(client: EtoroClient, env: Env): Promise<unknown> {
+export async function readPortfolio(client: EtoroClient, env: Env): Promise<Account> {
   try {
-    return await client.get(pnlPath(env));
+    return await client.get(pnlPath(env), {}, parseAccount);
   } catch (e) {
     if (!(e instanceof EtoroError) || e.status !== 403) throw e;
     if (e.code && /kyc|verif/i.test(e.code)) throw new EtoroError('kyc', 403, e.path, e.code);
     const other: Env = env === 'real' ? 'demo' : 'real';
     try {
-      await client.get(pnlPath(other));
+      await client.get(pnlPath(other), {}, () => null);
     } catch {
       throw e;
     }
@@ -73,7 +73,7 @@ export async function quotesFor(client: EtoroClient, ids: number[]): Promise<Map
  */
 export async function loadSnapshot(client: EtoroClient, env: Env, now: () => number): Promise<Snapshot> {
   await requireReadOnly(client);
-  const account = parseAccount(await readPortfolio(client, env));
+  const account = await readPortfolio(client, env);
   let quotes = new Map<number, Quote>();
   const ids = instrumentIds(account);
   if (ids.length) {
@@ -100,7 +100,7 @@ export interface TestResult {
 /** Test connection: /me (display name + the read-only check), then one portfolio (pnl) call. */
 export async function testConnection(client: EtoroClient, env: Env): Promise<TestResult> {
   const me = await requireReadOnly(client);
-  const a = parseAccount(await readPortfolio(client, env));
+  const a = await readPortfolio(client, env);
   const { manual, copy } = countPositions(a);
   return { ok: true, name: me.name, env, positions: manual + copy, copyPositions: copy, access: 'read' };
 }

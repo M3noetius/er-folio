@@ -11,13 +11,12 @@ export const STORAGE = {
   pk: 'folio.pk',
   uk: 'folio.uk',
   env: 'folio.env',
-  refresh: 'folio.refresh',
+  ak: 'folio.ak',
   tz: 'folio.tz',
 } as const;
 
-/** The Even app polls every 60 s (the minimum); the user's refresh interval is applied server-side. */
+/** The Even app polls every 60 s (the minimum); every poll gets fresh numbers. */
 export const POLL_S = 60;
-export const REFRESH = { min: 60, max: 900, step: 30, def: 120 } as const;
 
 /** Characters eToro keys are made of; a pasted space or newline puts the widget in "needs setup". */
 export const KEY_PATTERN = '^[A-Za-z0-9._~+/=-]{8,4096}$';
@@ -48,9 +47,10 @@ export function manifestJson(endpoint: string, appKey: string) {
       pk: fromStorage(STORAGE.pk, { required: true, pattern: KEY_PATTERN }),
       uk: fromStorage(STORAGE.uk, { required: true, pattern: KEY_PATTERN }),
       env: fromStorage(STORAGE.env, { required: true, enum: ['real', 'demo'] }),
-      refresh: fromStorage(STORAGE.refresh, { required: false, pattern: '^[0-9]{2,3}$' }),
       tz: fromStorage(STORAGE.tz, { required: false, maxLength: 64 }),
-      ak: { type: 'string', source: { value: appKey }, required: true },
+      // The app key twice: a fixed value, and the same value written by the phone page (either works).
+      ak: { type: 'string', source: { value: appKey }, required: false },
+      ak2: fromStorage(STORAGE.ak, { required: false, maxLength: 128 }),
     },
     // Compatibility fields for older Portal validators (same values as data.*).
     interval: { seconds: POLL_S },
@@ -60,12 +60,12 @@ export function manifestJson(endpoint: string, appKey: string) {
       request: {
         method: 'POST',
         url: endpoint,
-        body: Object.fromEntries(['pk', 'uk', 'env', 'refresh', 'tz', 'ak'].map((k) => [k, { from: `config.${k}` }])),
+        body: Object.fromEntries(['pk', 'uk', 'env', 'tz', 'ak', 'ak2'].map((k) => [k, { from: `config.${k}` }])),
       },
       responseMap: Object.fromEntries(FIELDS.map((f) => [f, `$.${f}`])),
     },
     defaultData: {
-      config: { pk: 'sample-key', uk: 'sample-key', env: 'real', refresh: String(REFRESH.def), tz: 'UTC', ak: appKey },
+      config: { pk: 'sample-key', uk: 'sample-key', env: 'real', tz: 'UTC', ak: appKey, ak2: 'sample' },
       response: samplePayload(),
     },
     bindings: Object.fromEntries(FIELDS.map((f) => [f, { from: `data.${f}` }])),
