@@ -106,6 +106,10 @@ a key whose scopes aren't listed.
 `POST /folio/widget`, `POST /folio/test`, `GET /folio/health`. No database, no jobs, no libraries.
 One environment variable, not secret: `ER_FOLIO_APP_KEY_SHA256` (`npm run app-key`).
 
+## License
+
+MIT, see [LICENSE](LICENSE).
+
 ## Acknowledgements
 
 `core/glyphs.ts` is generated from [`@evenrealities/pretext`](https://www.npmjs.com/package/@evenrealities/pretext)
