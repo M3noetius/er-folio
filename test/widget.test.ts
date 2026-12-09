@@ -81,7 +81,10 @@ describe('widget payload (percentages only)', () => {
     expectFits(p);
     expectNoAmounts(p);
     // Cash: the account's own 3,800; CCash: only the copy's free 300 (of 20,671.33 equity). No overlap.
-    expect(lines(p.head)).toEqual([`P/L ${pct(snap.totals.openPct!)} · Cash 18.38%`, 'CCash 1.45% · Real · 17:30']);
+    expect(lines(p.head)[0]).toBe(`P/L ${pct(snap.totals.openPct!)} · Cash 18.38%`);
+    // Fees: 6.40 on open positions of 15,456.50 invested.
+    expect(lines(p.head)[1]!.startsWith('CCash 1.45% · Fees 0.04%')).toBe(true);
+    expect(lines(p.head)[1]!.endsWith('17:30')).toBe(true);
     const top = snap.rows.slice(0, 7);
     expect(lines(p.cn)).toEqual(['Position', ...top.map((r) => fitLine(r.label, 100))]);
     expect(lines(p.cp)).toEqual(['P/L %', ...top.map((r) => pctShort(r.pnlPct!))]);
@@ -108,7 +111,10 @@ describe('widget payload (percentages only)', () => {
       expectFits(p);
       expectNoAmounts(p);
     }
-    expect(p0.xhead).toBe(`Real · P/L ${pct(snap.totals.openPct!)} · Cash 18.38% · CCash 1.45% · 1/2 · 15:30`);
+    expect(p0.xhead!.startsWith(`Real · P/L ${pct(snap.totals.openPct!)} · Cash 18.38% · CCash 1.45%`)).toBe(true);
+    expect(p0.xhead!.endsWith('1/2 · 15:30')).toBe(true);
+    expect(lines(p0.xf)).toEqual(['Fees', ...snap.rows.slice(0, 8).map((r) => pct(r.feesPct!, false))]);
+    expect(lines(p0.xf)).toContain(pct((2 / 1800) * 100, false));
     expect(p1.xhead).toContain('2/2');
     expect([...lines(p0.xn).slice(1), ...lines(p1.xn).slice(1)]).toEqual(snap.rows.map((r) => r.label));
     expect(p2.xn).toBe(p0.xn);
@@ -122,7 +128,7 @@ describe('widget payload (percentages only)', () => {
     const p = widgetPayload(solo, { tz: 'UTC' });
     expectFits(p);
     expectNoAmounts(p);
-    expect(lines(p.head)[1]).toBe('Demo · 15:30');
+    expect(lines(p.head)[1]).toBe('Fees 0.00% · Demo · 15:30');
     expect(p.cc).toBe('');
     expect(p.xc).toBe('');
     expect(p.xhead).not.toContain('CCash');
@@ -133,7 +139,7 @@ describe('widget payload (percentages only)', () => {
     const p = widgetPayload(empty, {});
     expectFits(p);
     expectNoAmounts(p);
-    expect(lines(p.head)).toEqual(['P/L – · Cash 100.0%', 'Demo · 15:30']);
+    expect(lines(p.head)).toEqual(['P/L – · Cash 100.0%', 'Fees – · Demo · 15:30']);
     expect(lines(p.cn)).toEqual(['Position', 'None']);
   });
 

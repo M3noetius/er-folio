@@ -11,7 +11,7 @@
 // If units don't reproduce eToro's own P/L (a units/leverage convention we didn't expect), `day` is
 // scaled by eToro's P/L over the units-based P/L. Today % = today / (equity − today).
 // The FX move of non-USD assets during the day is not included.
-import { countPositions, type Account, type Env, type Position, type Quote } from './etoro.ts';
+import { countPositions, feeTotal, type Account, type Env, type Position, type Quote } from './etoro.ts';
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -93,6 +93,11 @@ export interface Row {
   value: number;
   /** Copy portfolios only: the share of the copy's current value held in cash (not in positions). */
   cashPct: number | null;
+  /**
+   * Fees on the row's open positions (overnight net of dividends, ticket fees, taxes) in % of what you
+   * put in: the copy's funding for a copied trader, the invested amount for an instrument.
+   */
+  feesPct: number | null;
 }
 
 export interface Totals {
@@ -114,6 +119,8 @@ export interface Totals {
   copies: number;
   /** Free cash inside all copy portfolios (their available amount): "CCash". */
   copyCash: number;
+  /** Fees on all open positions in % of total invested. */
+  feesPct: number | null;
 }
 
 export interface Snapshot {
@@ -129,6 +136,7 @@ export interface Snapshot {
 const pctOf = (x: number, base: number): number | null => (base > 0 ? (x / base) * 100 : null);
 
 interface Acc {
+  fees: number;
   invested: number;
   pnl: number;
   day: number;
@@ -136,15 +144,18 @@ interface Acc {
   known: number;
   count: number;
 }
-const acc = (): Acc => ({ invested: 0, pnl: 0, day: 0, exposure: 0, known: 0, count: 0 });
+const acc = (): Acc => ({ fees: 0, invested: 0, pnl: 0, day: 0, exposure: 0, known: 0, count: 0 });
 
 export function buildSnapshot(a: Account, env: Env, quotes: Map<number, Quote>, now: number): Snapshot {
+  let feesAll = 0;
   let todaySum = 0;
   let known = 0;
   let total = 0;
   const add = (t: Acc, p: Position) => {
     t.invested += p.amount;
     t.pnl += p.pnl;
+    t.fees += feeTotal(p.fees);
+    feesAll += feeTotal(p.fees);
     t.count++;
     total++;
     const d = positionDay(p, quotes.get(p.instrumentId), now);
@@ -156,7 +167,7 @@ export function buildSnapshot(a: Account, env: Env, quotes: Map<number, Quote>, 
       known++;
     }
   };
-  const toRow = (key: string, label: string, copy: boolean, t: Acc, cash: number | null = null): Row => ({
+  const toRow = (key: string, label: string, copy: boolean, t: Acc, cash: number | null = null, base: number = t.invested): Row => ({
     key,
     label,
     copy,
@@ -168,6 +179,7 @@ export function buildSnapshot(a: Account, env: Env, quotes: Map<number, Quote>, 
     dayPct: t.known ? pctOf(t.day, t.exposure) : null,
     value: t.invested + t.pnl,
     cashPct: cash === null ? null : pctOf(cash, t.invested + t.pnl),
+    feesPct: pctOf(t.fees, base),
   });
 
   const byInstrument = new Map<number, Acc>();
@@ -183,7 +195,7 @@ export function buildSnapshot(a: Account, env: Env, quotes: Map<number, Quote>, 
     // A copy portfolio's size and P/L as the guides count them: its cash and closed profit too.
     t.invested += m.availableAmount - m.closedNetProfit;
     t.pnl += m.closedNetProfit;
-    rows.push(toRow(`m:${m.id}`, `@${m.username || m.id}`, true, t, m.availableAmount));
+    rows.push(toRow(`m:${m.id}`, `@${m.username || m.id}`, true, t, m.availableAmount, m.funded > 0 ? m.funded : t.invested));
   }
   rows.sort((x, y) => y.value - x.value || x.label.localeCompare(y.label));
 
@@ -209,6 +221,7 @@ export function buildSnapshot(a: Account, env: Env, quotes: Map<number, Quote>, 
       copyPositions: copy,
       copies: a.mirrors.length,
       copyCash: a.mirrors.reduce((n, m) => n + m.availableAmount, 0),
+      feesPct: pctOf(feesAll, invested),
     },
     rows,
     at: now,

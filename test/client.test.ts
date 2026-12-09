@@ -2,14 +2,23 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { ALLOWED, assertAllowed, BIG_BYTES, EtoroClient, ETORO_ORIGIN, guardedFetch, ReadOnlyViolation, withBigSlot, type FetchLike } from '../server/etoro-client.ts';
-import { fakeEtoro } from '../server/fake-etoro.ts';
-import { loadSnapshot, testConnection } from '../server/folio.ts';
+import { fakeEtoro, FIXTURE_NOW } from '../server/fake-etoro.ts';
+import { feeCheck, loadSnapshot, testConnection } from '../server/folio.ts';
 
 const keys = { publicKey: 'pk-test-0000', userKey: 'uk-test-0000' };
 
 describe('endpoint allowlist', () => {
   it('allows exactly the read endpoints Folio uses', () => {
-    expect([...ALLOWED.keys()].sort()).toEqual(['/api/v1/market-data/search', '/api/v1/me', '/api/v1/trading/info/demo/pnl', '/api/v1/trading/info/real/pnl']);
+    expect([...ALLOWED.keys()].sort()).toEqual([
+      '/api/v1/market-data/search',
+      '/api/v1/me',
+      '/api/v1/trading/info/demo/aggregate-portfolio',
+      '/api/v1/trading/info/demo/pnl',
+      '/api/v1/trading/info/real/aggregate-portfolio',
+      '/api/v1/trading/info/real/pnl',
+      '/api/v1/trading/info/trade/demo/history',
+      '/api/v1/trading/info/trade/history',
+    ]);
     for (const p of ALLOWED.keys()) expect(() => assertAllowed('GET', `${ETORO_ORIGIN}${p}`)).not.toThrow();
     expect(() => assertAllowed('GET', `${ETORO_ORIGIN}/api/v1/market-data/search?instrumentId=1,2&fields=a&pageSize=2`)).not.toThrow();
   });
@@ -61,7 +70,8 @@ describe('endpoint allowlist', () => {
     await loadSnapshot(c, 'real', () => Date.now());
     await loadSnapshot(c, 'demo', () => Date.now());
     await testConnection(c, 'real');
-    expect(fake.calls.length).toBeGreaterThanOrEqual(5);
+    await feeCheck(c, 'real', () => FIXTURE_NOW);
+    expect(fake.calls.length).toBeGreaterThanOrEqual(9);
     for (const call of fake.calls) {
       expect(call.method).toBe('GET');
       expect(() => assertAllowed(call.method, call.url)).not.toThrow();

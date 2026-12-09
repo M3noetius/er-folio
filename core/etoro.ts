@@ -45,13 +45,31 @@ export interface Position {
   /** Asset currency → account currency at the close rate (1 for USD assets). */
   conv: number;
   mirrorId: number;
+  /** Fees eToro reports on the position (account currency): see PositionFees. */
+  fees: PositionFees;
 }
+
+/**
+ * Fee fields on an open position (pnl endpoint). eToro: totalFees = "overnight fees and dividends
+ * charged/paid … negative amount represents refund"; totalExternalFees = "fees … e.g. TicketFee", not
+ * overnight; totalExternalTaxes = "taxes … e.g. SDRT". Spreads are in the prices, never reported.
+ */
+export interface PositionFees {
+  overnight: number;
+  ticket: number;
+  taxes: number;
+}
+export const feeTotal = (f: PositionFees): number => f.overnight + f.ticket + f.taxes;
 
 export interface Mirror {
   id: number;
   username: string;
   availableAmount: number;
   closedNetProfit: number;
+  /** What you put into the copy: initialInvestment + depositSummary − withdrawalSummary. */
+  funded: number;
+  /** When you started copying (ms), or null. */
+  startedAt: number | null;
   positions: Position[];
 }
 
@@ -103,6 +121,7 @@ export function parsePosition(p: unknown): Position | null {
     closeRate: num(field(src, 'closeRate')),
     conv: num(field(src, 'closeConversionRate')) ?? 1,
     mirrorId: n0(field(p, 'mirrorID', 'mirrorId')),
+    fees: { overnight: n0(field(p, 'totalFees')), ticket: n0(field(p, 'totalExternalFees')), taxes: n0(field(p, 'totalExternalTaxes')) },
   };
 }
 
@@ -122,6 +141,8 @@ export function parseAccount(json: unknown): Account {
       username: String(field(m, 'parentUsername') ?? ''),
       availableAmount: n0(field(m, 'availableAmount')),
       closedNetProfit: n0(field(m, 'closedPositionsNetProfit')),
+      funded: n0(field(m, 'initialInvestment')) + n0(field(m, 'depositSummary')) - n0(field(m, 'withdrawalSummary')),
+      startedAt: parseTime(field(m, 'startedCopyDate')),
       positions: positions(field(m, 'positions')),
     })),
     orders: arr(field(root, 'orders')).map((o) => n0(field(o, 'amount'))),
@@ -193,4 +214,19 @@ export function instrumentIds(a: Account): number[] {
 
 export function countPositions(a: Account): { manual: number; copy: number } {
   return { manual: a.positions.length, copy: a.mirrors.reduce((n, m) => n + m.positions.length, 0) };
+}
+
+/** A closed trade from trade history: its fees, and whether it was copied (eToro gives no copy id). */
+export interface ClosedTrade {
+  fees: number;
+  copied: boolean;
+}
+
+/** GET …/trade/history → closed trades (fees and copied flag only). */
+export function parseClosedTrades(json: unknown): ClosedTrade[] {
+  const items = Array.isArray(json) ? json : arr(field(json, 'items', 'trades', 'positions'));
+  return items.filter(isObj).map((t) => ({
+    fees: n0(field(t, 'fees')),
+    copied: n0(field(t, 'parentPositionId', 'parentPositionID')) > 0 || n0(field(t, 'socialTradeId', 'socialTradeID')) > 0,
+  }));
 }

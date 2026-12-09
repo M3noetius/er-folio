@@ -51,7 +51,7 @@ describe('POST /widget', () => {
     const r = await post('/widget', body());
     expect(r.status).toBe(200);
     expect(Object.keys(r.json).sort()).toEqual([...FIELDS].sort());
-    expect(r.json.head).toMatch(/^P\/L [+-][\d.]+% · Cash [\d.]+%\nCCash [\d.]+% · Real · 15:30$/);
+    expect(r.json.head).toMatch(/^P\/L [+-][\d.]+% · Cash [\d.]+%\nCCash [\d.]+% · Fees [\d.]+%( · Real)? · 15:30$/);
     expect(r.headers.get('access-control-allow-origin')).toBe('*');
     expect(r.headers.get('cache-control')).toBe('no-store');
   });
@@ -146,6 +146,30 @@ describe('403s explained', () => {
   it('identity verification and IP allowlist refusals', async () => {
     expect((await post('/test', body({ uk: 'kyc-key-0000000000' }))).json.error).toBe('eToro needs identity verification for Real data (eToro 403 KycRequired, Real portfolio)');
     expect((await post('/test', body({ uk: 'ipblock-key-000000' }))).json.error).toBe("Key needs the User info (Read) permission, and no IP allowlist (eToro 403 Forbidden, account check)");
+  });
+});
+
+describe('POST /fees (the phone page\'s fees check)', () => {
+  it('per copy and own fees, closed trades in one copied total: percentages and counts only', async () => {
+    const r = await post('/fees', body());
+    const j = r.json as Record<string, any>;
+    expect(j.ok).toBe(true);
+    expect(JSON.stringify(j)).not.toMatch(/\$/);
+    expect(j.period).toEqual({ from: '2026-09-08', to: '2026-12-07', rule: 'since your earliest copy started' });
+    expect(j.copies).toHaveLength(1);
+    const c = j.copies[0];
+    expect(c.name).toBe('@InventedTrader');
+    expect(c.openFeesPct).toBeCloseTo((2 / 1800) * 100, 3);
+    expect(c.overnightPct).toBeCloseTo((1.2 / 1800) * 100, 3);
+    expect(c.transactionPct).toBeCloseTo((0.9 / 1800) * 100, 3);
+    expect(c.openPositions).toBe(2);
+    // 250 closed trades over two pages: 200 copied (fees 40 of 1,800 put into copies), 50 your own.
+    expect(j.closed).toEqual({ copiedTrades: 200, copiedFeesPct: expect.closeTo((40 / 1800) * 100, 3), ownTrades: 50, ownFeesPct: expect.closeTo((10 / 13200) * 100, 3), partial: false });
+    expect(j.totalOpenFeesPct).toBeCloseTo((6.4 / 15456.5) * 100, 3);
+  });
+
+  it('a write key is refused here too', async () => {
+    expect((await post('/fees', body({ uk: 'write-key-00000000' }))).json).toEqual({ ok: false, error: 'Key can trade: use a Read-only key' });
   });
 });
 

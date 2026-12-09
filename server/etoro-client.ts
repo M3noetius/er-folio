@@ -19,6 +19,10 @@ export const PATHS = {
   pnlReal: '/api/v1/trading/info/real/pnl',
   pnlDemo: '/api/v1/trading/info/demo/pnl',
   search: '/api/v1/market-data/search',
+  aggReal: '/api/v1/trading/info/real/aggregate-portfolio',
+  aggDemo: '/api/v1/trading/info/demo/aggregate-portfolio',
+  historyReal: '/api/v1/trading/info/trade/history',
+  historyDemo: '/api/v1/trading/info/trade/demo/history',
 } as const;
 
 /** path → the query parameter names it may carry. Nothing else is ever requested. */
@@ -27,9 +31,16 @@ export const ALLOWED: ReadonlyMap<string, readonly string[]> = new Map([
   [PATHS.pnlReal, []],
   [PATHS.pnlDemo, []],
   [PATHS.search, ['instrumentId', 'fields', 'pageSize', 'pageNumber']],
+  // Fees check only (phone page): per-copy fee totals, and closed trades' fees.
+  [PATHS.aggReal, ['pnlLevel']],
+  [PATHS.aggDemo, ['pnlLevel']],
+  [PATHS.historyReal, ['minDate', 'page', 'pageSize']],
+  [PATHS.historyDemo, ['minDate', 'page', 'pageSize']],
 ]);
 
 export const pnlPath = (env: Env): string => (env === 'demo' ? PATHS.pnlDemo : PATHS.pnlReal);
+export const aggPath = (env: Env): string => (env === 'demo' ? PATHS.aggDemo : PATHS.aggReal);
+export const historyPath = (env: Env): string => (env === 'demo' ? PATHS.historyDemo : PATHS.historyReal);
 
 export class ReadOnlyViolation extends Error {
   constructor(what: string) {

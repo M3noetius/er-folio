@@ -74,6 +74,8 @@ function table(rows: Row[], f: (n: number, signed?: boolean) => string, copies: 
     ['P/L %', ...rows.map((r) => maybe(r.pnlPct, (n) => f(n)))],
     ['Today', ...rows.map((r) => maybe(r.dayPct, (n) => f(n)))],
     copies ? ['Cash', ...rows.map((r) => (r.copy ? maybe(r.cashPct, (n) => f(n, false)) : ''))] : [],
+    // Fees on open positions in % of what you put in (a cost: no plus sign; negative = refunds won).
+    ['Fees', ...rows.map((r) => maybe(r.feesPct, (n) => f(n, false)))],
   ];
 }
 
@@ -92,12 +94,14 @@ export function widgetPayload(s: Snapshot, opt: WidgetOptions): Payload {
   // Cash is the account's own free cash; CCash ("copy cash") is only the free cash inside the copy
   // portfolios. They never overlap. CCash shows only when you copy someone.
   const ccashText = t.copies ? `CCash ${share(t.copyCash)}` : '';
+  // Fees on all open positions (overnight net of dividends, ticket fees, taxes) in % of invested.
+  const feesText = `Fees ${maybe(t.feesPct, (n) => pct(n, false))}`;
 
   // Card: P/L and cash, then copy cash, where and when, then the largest holdings.
   p.head = fitBox(
     [
       fitParts([{ text: plText, prio: 9 }, { text: cashText, prio: 8 }], head.w),
-      fitParts([{ text: ccashText, prio: 9 }, { text: env, prio: 5 }, { text: time, prio: 8 }], head.w),
+      fitParts([{ text: ccashText, prio: 9 }, { text: feesText, prio: 7 }, { text: env, prio: 5 }, { text: time, prio: 8 }], head.w),
     ],
     head,
   );
@@ -112,13 +116,14 @@ export function widgetPayload(s: Snapshot, opt: WidgetOptions): Payload {
       { text: plText, prio: 6 },
       { text: cashText, prio: 5 },
       { text: ccashText, prio: 4 },
+      { text: feesText, prio: 3 },
       { text: pg.pages > 1 ? `${pg.page + 1}/${pg.pages}` : '', prio: 9 },
       { text: time, prio: 8 },
     ],
     byName(EXPANDED.boxes, 'xhead').w,
   );
   const exp = table(pg.rows, pct, t.copies > 0);
-  (['xn', 'xp', 'xd', 'xc'] as const).forEach((k, i) => (p[k] = fitBox(exp[i]!, byName(EXPANDED.boxes, k))));
+  (['xn', 'xp', 'xd', 'xc', 'xf'] as const).forEach((k, i) => (p[k] = fitBox(exp[i]!, byName(EXPANDED.boxes, k))));
   return p;
 }
 
@@ -157,6 +162,7 @@ export function samplePayload(): Payload {
     xp: 'P/L %\n+2.00%\n-1.00%',
     xd: 'Today\n+0.50%\n-0.25%',
     xc: 'Cash\n\n12.00%',
+    xf: 'Fees\n0.10%\n0.30%',
   };
   for (const [k, v] of Object.entries(p)) if (utf8(v) > INITIAL_BYTES) throw new Error(`sample ${k} is over ${INITIAL_BYTES} bytes`);
   return p;

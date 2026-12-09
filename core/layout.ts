@@ -48,17 +48,18 @@ export const CARD: View = {
  * Expanded 576×288: every holding as eToro groups them (one row per instrument, one per copied
  * trader), 8 to a page; more pages turn at each refresh.
  *   xhead          Real · P/L +9.15% · Cash 18.38% · CCash 1.45% · 1/3 · 14:05
- *   xn xp xd xc    a label line, then 8 holdings: name, P/L %, today %, copy cash %
+ *   xn xp xd xc xf a label line, then 8 holdings: name, P/L %, today %, copy cash %, fees %
  */
 export const EXPANDED: View = {
   width: 576,
   height: 288,
   boxes: [
     box(1, 'xhead', 8, 4, 560, 1),
-    box(2, 'xn', 8, 32, 200, 9),
-    box(3, 'xp', 210, 32, 120, 9),
-    box(4, 'xd', 332, 32, 120, 9),
-    box(5, 'xc', 454, 32, 110, 9),
+    box(2, 'xn', 8, 32, 150, 9),
+    box(3, 'xp', 162, 32, 100, 9),
+    box(4, 'xd', 266, 32, 100, 9),
+    box(5, 'xc', 370, 32, 90, 9),
+    box(6, 'xf', 464, 32, 100, 9),
   ],
 };
 

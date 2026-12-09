@@ -3,6 +3,7 @@
 //   POST /widget   the Even app's widget refresh (and the phone page's previews): keys in the JSON
 //                  body → eToro → display-ready strings
 //   POST /test     Test connection on the phone page: /me (read-only check) and one portfolio call
+//   POST /fees     Fees check on the phone page: fees on open and closed trades, as percentages
 //   GET  /health   up and configured, nothing else
 //
 // Privacy rules this file keeps (test/privacy.test.ts checks them):
@@ -20,7 +21,7 @@ import { BadResponse, ENVS, type Env } from '../core/etoro.ts';
 import { POLL_S } from '../core/manifest.ts';
 import { errorPayload, widgetPayload } from '../core/widget.ts';
 import { EtoroClient, EtoroError, PATHS, type FetchLike, type Keys } from './etoro-client.ts';
-import { KeyRefused, loadSnapshot, testConnection } from './folio.ts';
+import { feeCheck, KeyRefused, loadSnapshot, testConnection } from './folio.ts';
 
 export const MAX_BODY = 16 * 1024;
 const KEY_RE = /^[A-Za-z0-9._~+/=-]{8,4096}$/;
@@ -43,7 +44,16 @@ interface Body {
 
 type Parsed = { ok: true; body: Body } | { ok: false; kind: ErrorKind; env: Env };
 
-const STEP: Record<string, string> = { [PATHS.me]: 'account check', [PATHS.pnlReal]: 'Real portfolio', [PATHS.pnlDemo]: 'Demo portfolio', [PATHS.search]: 'market data' };
+const STEP: Record<string, string> = {
+  [PATHS.me]: 'account check',
+  [PATHS.pnlReal]: 'Real portfolio',
+  [PATHS.pnlDemo]: 'Demo portfolio',
+  [PATHS.search]: 'market data',
+  [PATHS.aggReal]: 'fee totals',
+  [PATHS.aggDemo]: 'fee totals',
+  [PATHS.historyReal]: 'trade history',
+  [PATHS.historyDemo]: 'trade history',
+};
 
 /** For Test connection: which eToro call failed and eToro's own code, e.g. " (eToro 403 Forbidden, Real portfolio)". */
 function detail(e: unknown): string {
@@ -164,6 +174,20 @@ export function createFolio(opts: FolioOptions) {
     }
   }
 
+  /** Fees check on the phone page: percentages and counts only, read fresh, nothing kept. */
+  async function fees(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const p = parse(await readBody(req));
+    if (!configured) return send(res, 200, { ok: false, error: ERROR_LINES.server });
+    if (!p.ok) return send(res, 200, { ok: false, error: ERROR_LINES[p.kind] });
+    try {
+      send(res, 200, await feeCheck(new EtoroClient(p.body.keys, { fetch: opts.fetch }), p.body.env, now));
+    } catch (e) {
+      const kind = kindOf(e);
+      if (kind === 'server') opts.onFault?.({ route: 'fees', error: e instanceof Error ? e.name : 'unknown' });
+      send(res, 200, { ok: false, error: `${ERROR_LINES[kind]}${detail(e)}` });
+    }
+  }
+
   const health = () => ({ ok: true, configured, stores: 'nothing' });
 
   async function http(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -173,9 +197,10 @@ export function createFolio(opts: FolioOptions) {
       if (path === '/health' && req.method === 'GET') return send(res, 200, health());
       if (path === '/widget' && req.method === 'POST') return await widget(req, res);
       if (path === '/test' && req.method === 'POST') return await test(req, res);
+      if (path === '/fees' && req.method === 'POST') return await fees(req, res);
       send(res, 404, { error: 'not found' });
     } catch (e) {
-      opts.onFault?.({ route: path === '/widget' || path === '/test' ? path.slice(1) : 'other', error: e instanceof Error ? e.name : 'unknown' });
+      opts.onFault?.({ route: ['/widget', '/test', '/fees'].includes(path) ? path.slice(1) : 'other', error: e instanceof Error ? e.name : 'unknown' });
       if (!res.headersSent) send(res, 500, { error: 'internal' });
       else res.destroy();
     }

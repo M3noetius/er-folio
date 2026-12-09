@@ -246,3 +246,25 @@ ol ul {
   padding-left: 18px;
   margin: 4px 0;
 }
+table.fees {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 10px;
+  font-size: 13px;
+}
+table.fees th,
+table.fees td {
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  white-space: nowrap;
+}
+table.fees th:first-child,
+table.fees td:first-child {
+  text-align: left;
+  white-space: normal;
+}
+table.fees th {
+  color: var(--muted);
+  font-weight: 600;
+}

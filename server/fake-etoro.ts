@@ -41,6 +41,16 @@ export function fakeEtoro(opts: { searchFails?: boolean } = {}): FakeEtoro {
         return json(200, load('pnl-real.json'));
       case '/api/v1/trading/info/demo/pnl':
         return json(200, load('pnl-demo.json'));
+      case '/api/v1/trading/info/real/aggregate-portfolio':
+        return json(200, { mirrors: [{ mirrorId: 7001, instrumentAggregates: [{ totalFeesAcctCcy: 0.5 }, { totalFeesAcctCcy: 0.4 }] }] });
+      case '/api/v1/trading/info/trade/history': {
+        if (!u.searchParams.get('minDate')) return json(400, { errorCode: 'MinDateRequired' });
+        // 250 closed trades, every fifth your own, fees 0.2 each: two pages of 200.
+        const all = Array.from({ length: 250 }, (_, i) => ({ positionId: 8000 + i, fees: 0.2, parentPositionId: i % 5 === 0 ? 0 : 9000 + i, socialTradeId: 0 }));
+        const page = Number(u.searchParams.get('page'));
+        const size = Number(u.searchParams.get('pageSize'));
+        return json(200, all.slice((page - 1) * size, page * size));
+      }
       case '/api/v1/market-data/search': {
         if (opts.searchFails) return json(500, {});
         const ids = new Set((u.searchParams.get('instrumentId') ?? '').split(',').map(Number));

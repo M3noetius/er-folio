@@ -31,7 +31,7 @@ const INSTRUMENTS = [
 const close = { 1001: 195.4, 1002: 131.2, 1003: 241, 1004: 428.6, 100000: 67400, 100001: 3125, 1005: 184.5, 1006: 63.1, 18: 2410, 1007: 548, 1008: 214, 1009: 266 };
 
 let pid = 3000000001;
-function position({ inst, isBuy = true, amount, leverage = 1, openRate, hoursAgo = 24 * 40, mirrorID = 0 }) {
+function position({ inst, isBuy = true, amount, leverage = 1, openRate, hoursAgo = 24 * 40, mirrorID = 0, fees = [0, 0, 0] }) {
   const units = (amount * leverage) / openRate;
   const closeRate = close[inst];
   const pnl = r2((closeRate - openRate) * units * (isBuy ? 1 : -1));
@@ -51,7 +51,7 @@ function position({ inst, isBuy = true, amount, leverage = 1, openRate, hoursAgo
     orderID: pid + 500000,
     orderType: 17,
     units: Math.round(units * 1e6) / 1e6,
-    totalFees: 0,
+    totalFees: fees[0],
     initialAmountInDollars: amount,
     isTslEnabled: false,
     isSettled: true,
@@ -60,8 +60,8 @@ function position({ inst, isBuy = true, amount, leverage = 1, openRate, hoursAgo
     unitsBaseValueDollars: amount,
     isDiscounted: false,
     openConversionRate: 1,
-    totalExternalFees: 0,
-    totalExternalTaxes: 0,
+    totalExternalFees: fees[1],
+    totalExternalTaxes: fees[2],
     isNoTakeProfit: true,
     isNoStopLoss: true,
     lotCount: 0,
@@ -82,19 +82,19 @@ function position({ inst, isBuy = true, amount, leverage = 1, openRate, hoursAgo
 }
 
 const manual = [
-  position({ inst: 1001, amount: 2000, openRate: 180 }),
+  position({ inst: 1001, amount: 2000, openRate: 180, fees: [0, 1, 0] }),
   position({ inst: 1002, amount: 2000, openRate: 95 }),
   position({ inst: 1002, amount: 1000, openRate: 110 }),
   position({ inst: 1003, amount: 1500, openRate: 260 }),
   position({ inst: 1004, amount: 1200, openRate: 410 }),
   position({ inst: 100000, amount: 2500, openRate: 61000 }),
   position({ inst: 100001, amount: 800, openRate: 3400 }),
-  position({ inst: 1005, isBuy: false, amount: 600, leverage: 2, openRate: 190 }),
+  position({ inst: 1005, isBuy: false, amount: 600, leverage: 2, openRate: 190, fees: [3.4, 0, 0] }),
   position({ inst: 1006, amount: 500, openRate: 62.5, hoursAgo: 3 }),
   position({ inst: 18, amount: 700, openRate: 2350 }),
   position({ inst: 1007, amount: 400, openRate: 560 }),
 ];
-const mirrorPositions = [position({ inst: 1008, amount: 900, openRate: 200, mirrorID: 7001 }), position({ inst: 1009, amount: 700, openRate: 270, mirrorID: 7001 })];
+const mirrorPositions = [position({ inst: 1008, amount: 900, openRate: 200, mirrorID: 7001, fees: [1.2, 0, 0] }), position({ inst: 1009, amount: 700, openRate: 270, mirrorID: 7001, fees: [0, 0.5, 0.3] })];
 
 const pnlReal = {
   clientPortfolio: {

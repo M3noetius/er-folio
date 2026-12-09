@@ -161,6 +161,90 @@ function glassesText(p: Payload): string {
   return [`Folio · ${(p.head ?? '').replace('\n', ' · ')}`, '', ...rows, '', 'Add the Folio widget to your Dashboard.', 'Double tap to exit.'].join('\n').slice(0, 900);
 }
 
+interface FeeReply {
+  ok: boolean;
+  error?: string;
+  period?: { from: string; to: string; rule: string };
+  copies?: { name: string; openFeesPct: number | null; overnightPct: number | null; ticketPct: number | null; taxesPct: number | null; transactionPct: number | null; openPositions: number }[];
+  own?: { openFeesPct: number | null; openPositions: number };
+  closed?: { copiedTrades: number; copiedFeesPct: number | null; ownTrades: number; ownFeesPct: number | null; partial: boolean };
+  totalOpenFeesPct?: number | null;
+}
+
+const p2 = (n: number | null | undefined): string => (n === null || n === undefined ? '–' : `${n.toFixed(2)}%`);
+
+/** A small table from plain strings (textContent only: eToro usernames are never parsed as HTML). */
+function feeTable(headers: string[], rows: string[][]): HTMLTableElement {
+  const t = document.createElement('table');
+  t.className = 'fees';
+  const tr = (cells: string[], tag: 'th' | 'td') => {
+    const r = document.createElement('tr');
+    for (const c of cells) {
+      const el = document.createElement(tag);
+      el.textContent = c;
+      r.append(el);
+    }
+    return r;
+  };
+  t.append(tr(headers, 'th'), ...rows.map((r) => tr(r, 'td')));
+  return t;
+}
+
+async function checkFees() {
+  const out = $('fees-out');
+  const keys = await savedKeys();
+  if (!keys) {
+    out.textContent = 'Add your keys first.';
+    return;
+  }
+  out.textContent = 'Reading fees from eToro… (closed trades can take a few seconds)';
+  let r: FeeReply;
+  try {
+    r = await post<FeeReply>('/fees', { ...keys, env: settings.env });
+  } catch {
+    out.textContent = 'Folio server unreachable, try again.';
+    return;
+  }
+  if (!r.ok) {
+    out.textContent = r.error ?? ERROR_LINES.bad;
+    return;
+  }
+  out.replaceChildren();
+  const add = (el: HTMLElement) => out.append(el);
+  const para = (text: string, cls = 'note') => {
+    const p = document.createElement('p');
+    p.className = cls;
+    p.textContent = text;
+    return p;
+  };
+  add(para(`Open positions: fees ${p2(r.totalOpenFeesPct)} of everything invested.`, 'result'));
+  if (r.copies?.length) {
+    add(
+      feeTable(
+        ['Copied trader', 'Fees', 'Overnight', 'Ticket', 'Taxes', 'eToro tx', 'Open'],
+        r.copies.map((c) => [c.name, p2(c.openFeesPct), p2(c.overnightPct), p2(c.ticketPct), p2(c.taxesPct), p2(c.transactionPct), String(c.openPositions)]),
+      ),
+    );
+    add(para('Each % is of what you put into that copy. "eToro tx" is eToro\'s own transaction-fee total for the copy, to compare.'));
+  }
+  if (r.own) add(para(`Your own trades: open fees ${p2(r.own.openFeesPct)} of what they hold (${r.own.openPositions} open).`));
+  if (r.closed && r.period) {
+    const c = r.closed;
+    add(para(`Closed ${r.period.from} → ${r.period.to} (${r.period.rule}):`, 'result'));
+    add(
+      feeTable(
+        ['', 'Trades', 'Fees'],
+        [
+          ['Copied (all copies)', String(c.copiedTrades), p2(c.copiedFeesPct)],
+          ['Your own', String(c.ownTrades), p2(c.ownFeesPct)],
+        ],
+      ),
+    );
+    add(para('Copied: % of what you put into copies. eToro\'s trade history has no copy id, so closed copied trades can\'t be split by trader.'));
+    if (c.partial) add(para('Partial: eToro limited how many closed trades could be read just now. Try again in a minute for the full period.'));
+  }
+}
+
 function wire() {
   for (const id of ['pk', 'uk']) {
     $(`${id}-show`).addEventListener('click', () => {
@@ -174,6 +258,7 @@ function wire() {
   $('clear').addEventListener('click', () => void clearKeys());
   $('test').addEventListener('click', () => void testSaved());
   $('refresh-preview').addEventListener('click', () => void preview());
+  $('fees-check').addEventListener('click', () => void checkFees());
   for (const b of document.querySelectorAll<HTMLButtonElement>('[data-env]')) {
     b.addEventListener('click', () => {
       for (const o of document.querySelectorAll<HTMLButtonElement>('[data-env]')) o.setAttribute('aria-pressed', String(o === b));

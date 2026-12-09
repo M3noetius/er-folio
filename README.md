@@ -34,6 +34,16 @@ portfolio as a whole, never its thousands of positions), counted the way eToro d
 its cash and the trader's closed-position profit). 8 rows to a page; with more, the pages turn at
 each refresh ("1/3").
 
+**Fees** (what eToro reports; spreads are inside its prices and never reported, so not included):
+- Card: **Fees %** = fees on all open positions (overnight fees net of dividends, ticket fees, taxes) in
+  % of total invested. Expanded: a **Fees** column per holding, in % of what you put in (a copied
+  trader: what you put into that copy).
+- Phone page, **Check fees**: per copied trader the open fees and their parts (overnight, ticket, taxes,
+  and eToro's own transaction-fee total to compare); and trades closed since your earliest copy started
+  (at most 12 months): the number of trades and their fees, copied and your own. eToro's trade history
+  has no copy id, so closed copied trades are one total for all copies. Read fresh on each tap
+  (up to 15 pages of 200 trades), never stored.
+
 Errors are one line ("Key rejected: check Folio"). When eToro is busy the widget keeps the last
 good numbers with their time.
 
@@ -55,8 +65,8 @@ phone: Even app  ──HTTPS POST {keys in the body}──▶  er-server /folio 
   counters or usage stats, no per-user state, nothing logged per request. `/folio/health` says only
   that it is up. Keys travel in the POST body, never in a URL. `test/app.test.ts` checks that keys
   never appear in a response, header, log line or error, and that every refresh asks eToro again.
-- **It only talks to eToro.** The outbound client allows GET to four read endpoints and nothing
-  else (`server/etoro-client.ts`); `test/client.test.ts` fails on any other path, method, origin or
+- **It only talks to eToro.** The outbound client allows GET to a short list of read endpoints
+  (below) and nothing else (`server/etoro-client.ts`); `test/client.test.ts` fails on any other path, method, origin or
   query, and on any trading, transfer or watchlist path in the code.
 - **Read-only keys only.** Before reading your portfolio, Folio reads `/api/v1/me` and refuses the
   key unless its scopes are listed and none is a write scope; a refused key is never saved on the
@@ -74,6 +84,8 @@ phone: Even app  ──HTTPS POST {keys in the body}──▶  er-server /folio 
 | `/api/v1/me` | display name, the read-only check |
 | `/api/v1/trading/info/real/pnl` or `/demo/pnl` | positions, P/L, credit, orders, copy portfolios |
 | `/api/v1/market-data/search?instrumentId=…&fields=instrumentId,internalSymbolFull,dailyPriceChange` | ticker and daily % change of the instruments you hold |
+| `/api/v1/trading/info/{real,demo}/aggregate-portfolio?pnlLevel=None` | Check fees only: eToro's transaction-fee total per copy |
+| `/api/v1/trading/info/trade/history` (Demo: `…/trade/demo/history`) | Check fees only: fees and count of closed trades |
 
 ## How the numbers are computed (`core/portfolio.ts`)
 

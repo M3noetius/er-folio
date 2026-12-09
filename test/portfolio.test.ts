@@ -18,6 +18,7 @@ const pos = (o: Partial<Position>): Position => ({
   closeRate: null,
   conv: 1,
   mirrorId: 0,
+  fees: { overnight: 0, ticket: 0, taxes: 0 },
   ...o,
 });
 const account = (o: Partial<Account>): Account => ({ credit: 0, positions: [], mirrors: [], orders: [], ordersForOpen: [], currencyId: 1, ...o });
@@ -39,7 +40,7 @@ describe("eToro guides' worked examples", () => {
   it('total invested: (500 + 300) + (200 + 150) + (100 - 50) + 200 + 150 + 10 = 1560', () => {
     const a = account({
       positions: [pos({ amount: 500 }), pos({ amount: 300 })],
-      mirrors: [{ id: 1, username: 'x', availableAmount: 100, closedNetProfit: 50, positions: [pos({ amount: 200 }), pos({ amount: 150 })] }],
+      mirrors: [{ id: 1, username: 'x', funded: 0, startedAt: null, availableAmount: 100, closedNetProfit: 50, positions: [pos({ amount: 200 }), pos({ amount: 150 })] }],
       ordersForOpen: [{ amount: 200, mirrorId: 0, externalCosts: 10 }],
       orders: [150],
     });
@@ -49,7 +50,7 @@ describe("eToro guides' worked examples", () => {
   it('profit/loss: (50 + (-20)) + (30 + 15) + 100 = 175', () => {
     const a = account({
       positions: [pos({ pnl: 50 }), pos({ pnl: -20 })],
-      mirrors: [{ id: 1, username: 'x', availableAmount: 0, closedNetProfit: 100, positions: [pos({ pnl: 30 }), pos({ pnl: 15 })] }],
+      mirrors: [{ id: 1, username: 'x', funded: 0, startedAt: null, availableAmount: 0, closedNetProfit: 100, positions: [pos({ pnl: 30 }), pos({ pnl: 15 })] }],
     });
     expect(unrealizedPnl(a)).toBe(175);
   });
@@ -58,7 +59,7 @@ describe("eToro guides' worked examples", () => {
     const a = account({
       credit: 1000,
       positions: [pos({ amount: 500, pnl: 50 }), pos({ amount: 300, pnl: -20 })],
-      mirrors: [{ id: 1, username: 'x', availableAmount: 100, closedNetProfit: 50, positions: [pos({ amount: 200, pnl: 30 }), pos({ amount: 150, pnl: 15 })] }],
+      mirrors: [{ id: 1, username: 'x', funded: 0, startedAt: null, availableAmount: 100, closedNetProfit: 50, positions: [pos({ amount: 200, pnl: 30 }), pos({ amount: 150, pnl: 15 })] }],
       ordersForOpen: [{ amount: 200, mirrorId: 0, externalCosts: 10 }],
       orders: [150],
     });
@@ -168,6 +169,14 @@ describe('snapshot of the invented account', () => {
     expect(copy.label).toBe('@InventedTrader');
     expect(copy.invested).toBeCloseTo(1600 + 255, 6);
     for (let i = 1; i < s.rows.length; i++) expect(s.rows[i - 1]!.value).toBeGreaterThanOrEqual(s.rows[i]!.value);
+  });
+
+  it('fees on open positions in % of what you put in (copy: its funding; instrument: invested)', () => {
+    const copy = s.rows.find((r) => r.copy)!;
+    expect(copy.feesPct).toBeCloseTo(((1.2 + 0.5 + 0.3) / 1800) * 100, 9);
+    expect(s.rows.find((r) => r.label === 'AMZN')!.feesPct).toBeCloseTo((3.4 / 600) * 100, 9);
+    expect(s.rows.find((r) => r.label === 'MSFT')!.feesPct).toBe(0);
+    expect(s.totals.feesPct).toBeCloseTo(((1 + 3.4 + 2) / 15456.5) * 100, 9);
   });
 
   it("movers: today's two biggest by absolute P/L", () => {
